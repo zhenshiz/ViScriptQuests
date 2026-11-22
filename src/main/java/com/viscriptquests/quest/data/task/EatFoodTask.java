@@ -4,6 +4,7 @@ import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import com.viscriptquests.quest.data.DisplayIcon;
 import com.viscriptquests.quest.data.ItemMatchRule;
+import com.viscriptquests.quest.data.ItemTargetType;
 import com.viscriptquests.quest.data.ItemUseHand;
 import com.viscriptquests.quest.data.QuestValueToken;
 import com.viscriptquests.quest.data.QuestVariableValue;
@@ -31,6 +32,10 @@ public class EatFoodTask extends ITask {
     @Persisted
     public ItemStack itemStack = ItemStack.EMPTY;
     @Persisted
+    public ItemTargetType itemTargetType = ItemTargetType.ITEM;
+    @Persisted
+    public String itemTag = "c:foods";
+    @Persisted
     public ItemMatchRule itemMatchRule = new ItemMatchRule();
     @Persisted
     public ItemUseHand hand = ItemUseHand.ANY;
@@ -45,7 +50,7 @@ public class EatFoodTask extends ITask {
      * @param player 服务端玩家，用于解析物品的食物属性
      * @param consumedStack 使用前的物品栈副本
      * @param usedHand 使用物品的手
-     * @return 具有食物属性或饮用动画，且通过物品、组件和手部筛选时返回 {@code true}
+     * @return 具有食物属性或饮用动画，且通过手部及所选物品或标签筛选时返回 {@code true}；标签匹配忽略组件
      */
     public boolean matches(ServerPlayer player, ItemStack consumedStack, InteractionHand usedHand) {
         if (consumedStack == null || consumedStack.isEmpty()
@@ -53,7 +58,10 @@ public class EatFoodTask extends ITask {
                 || !hand.matches(usedHand)) {
             return false;
         }
-        return anyFood || (!itemStack.isEmpty() && itemMatchRule.matches(consumedStack, itemStack));
+        if (anyFood) return true;
+        return itemTargetType == ItemTargetType.TAG
+                ? TaskTagHelper.matchesItem(consumedStack, itemTag)
+                : !itemStack.isEmpty() && itemMatchRule.matches(consumedStack, itemStack);
     }
 
     @Override
@@ -121,6 +129,7 @@ public class EatFoodTask extends ITask {
     protected Component getDefaultTaskHint(ServerPlayer player, Map<String, QuestVariableValue> questVariables) {
         Component foodName = anyFood
                 ? Component.translatable("viscript_quests.task.food.any")
+                : itemTargetType == ItemTargetType.TAG ? TaskTagHelper.displayName(itemTag)
                 : itemStack.isEmpty() ? Component.translatable("viscript_quests.task.food.unset") : itemStack.getHoverName();
         Component hint = Component.translatable("viscript_quests.task_hint.eat_food_task",
                 getRequiredAmount(questVariables, player), foodName);
@@ -131,6 +140,10 @@ public class EatFoodTask extends ITask {
 
     @Override
     public DisplayIcon getDisplayIcon() {
+        if (!anyFood && itemTargetType == ItemTargetType.TAG) {
+            ItemStack icon = TaskTagHelper.itemIcon(itemTag);
+            return DisplayIcon.item(icon.isEmpty() ? Items.APPLE.getDefaultInstance() : icon);
+        }
         return DisplayIcon.item(anyFood || itemStack.isEmpty()
                 ? Items.APPLE.getDefaultInstance() : itemStack.copyWithCount(1));
     }

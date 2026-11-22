@@ -6,6 +6,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefi
 import com.viscriptquests.gui.blueprint.QuestBlueprintGraph;
 import com.viscriptquests.gui.blueprint.QuestBlueprintTypes;
 import com.viscriptquests.gui.blueprint.node.QuestBlueprintNode;
+import com.viscriptquests.quest.data.ItemTargetType;
 import com.viscriptquests.quest.data.QuestSubmitMode;
 import net.minecraft.network.chat.Component;
 
@@ -19,11 +20,22 @@ public class ItemTaskNode extends QuestBlueprintNode {
 
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
-        itemStackOption(context, "item_stack");
-        itemMatchRuleOption(context, "item_match_rule");
+        enumOption(context, "item_target_type", QuestBlueprintTypes.ITEM_TARGET_TYPE, ItemTargetType.ITEM);
+        if (ItemTargetType.fromValue(getOptionValue("item_target_type")) == ItemTargetType.TAG) {
+            itemTagOption(context, "item_tag", "minecraft:logs");
+        } else {
+            itemStackOption(context, "item_stack");
+            itemMatchRuleOption(context, "item_match_rule");
+        }
         boolOption(context, "consume_item", true);
         enumOption(context, "submit_mode", QuestBlueprintTypes.SUBMIT_MODE, QuestSubmitMode.AUTO);
         taskCommonOptions(context);
+    }
+
+    @Override
+    public boolean retainsOptionValue(String optionId) {
+        return "item_stack".equals(optionId) || "item_match_rule".equals(optionId)
+                || "item_tag".equals(optionId) || super.retainsOptionValue(optionId);
     }
 
     @Override

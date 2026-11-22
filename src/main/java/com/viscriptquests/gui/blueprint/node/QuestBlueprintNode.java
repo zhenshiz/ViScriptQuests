@@ -157,6 +157,14 @@ public abstract class QuestBlueprintNode extends Node {
         registryIdOption(context, id, id, QuestBlueprintTypes.ANY_ENTITY_TYPE_ID, defaultValue);
     }
 
+    protected void itemTagOption(IOptionDefinitionContext context, String id, String defaultValue) {
+        registryIdOption(context, id, id, QuestBlueprintTypes.ITEM_TAG_ID, defaultValue);
+    }
+
+    protected void blockTagOption(IOptionDefinitionContext context, String id, String defaultValue) {
+        registryIdOption(context, id, id, QuestBlueprintTypes.BLOCK_TAG_ID, defaultValue);
+    }
+
     protected void advancementOption(IOptionDefinitionContext context, String id, String defaultValue) {
         registryIdOption(context, id, id, QuestBlueprintTypes.ADVANCEMENT_ID, defaultValue);
     }

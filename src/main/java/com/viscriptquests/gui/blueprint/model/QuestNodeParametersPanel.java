@@ -85,6 +85,7 @@ public class QuestNodeParametersPanel extends UIElement {
             return;
         }
         FieldValueInspector inspector = new FieldValueInspector();
+        inspector.setId("quest_parameter_" + port.getUniqueName());
         inspector.setFieldName(port.getDisplayName());
         if (graphView != null) {
             inspector.setHistoryStack(graphView.getHistoryStack());

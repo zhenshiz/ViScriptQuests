@@ -6,6 +6,7 @@ import com.viscriptquests.gui.blueprint.compiler.IQuestTaskNodeCompiler;
 import com.viscriptquests.gui.blueprint.compiler.QuestCompileContext;
 import com.viscriptquests.gui.blueprint.node.task.EatFoodTaskNode;
 import com.viscriptquests.quest.data.ItemMatchRule;
+import com.viscriptquests.quest.data.ItemTargetType;
 import com.viscriptquests.quest.data.ItemUseHand;
 import com.viscriptquests.quest.data.task.EatFoodTask;
 import com.viscriptquests.quest.data.task.ITask;
@@ -25,6 +26,10 @@ public class EatFoodTaskNodeCompiler implements IQuestTaskNodeCompiler {
         EatFoodTask task = new EatFoodTask();
         task.stepId = stepId;
         task.anyFood = context.getBool(node, "any_food", true);
+        task.itemTargetType = ItemTargetType.fromValue(context.getOptionValue(node, "item_target_type"));
+        if (context.getOptionValue(node, "item_tag") != null) {
+            task.itemTag = context.getString(node, "item_tag");
+        }
         task.itemStack = context.getItemStack(node, "item_stack");
         if (!task.itemStack.isEmpty()) {
             task.itemStack = task.itemStack.copyWithCount(1);
