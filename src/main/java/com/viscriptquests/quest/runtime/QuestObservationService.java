@@ -5,6 +5,7 @@ import com.viscriptquests.ViScriptQuests;
 import com.viscriptquests.network.s2c.S2CPayload;
 import com.viscriptquests.quest.data.QuestSavedData;
 import com.viscriptquests.quest.data.runtime.ObservationHit;
+import com.viscriptquests.quest.data.runtime.ObservationRay;
 import com.viscriptquests.quest.data.runtime.QuestStatus;
 import com.viscriptquests.quest.data.runtime.TaskStatus;
 import com.viscriptquests.quest.data.task.ObservationTask;
@@ -12,14 +13,11 @@ import com.viscriptquests.util.QuestFileHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.projectile.ProjectileUtil;
-import net.minecraft.world.phys.HitResult;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -114,7 +112,12 @@ public final class QuestObservationService {
             return;
         }
 
-        HitResult hit = pick(player);
+        double scanDistance = 0.0;
+        for (ObservationTask task : activeTasks) {
+            scanDistance = Math.max(scanDistance, task.configuredDistance());
+        }
+        double nativeDistance = Math.max(player.blockInteractionRange(), player.entityInteractionRange());
+        var hit = ObservationRay.pick(player, 1.0f, Math.max(nativeDistance, scanDistance));
         ObservationHit target = ObservationHit.from(hit);
         if (target == null) {
             clear(player);
@@ -129,8 +132,10 @@ public final class QuestObservationService {
         Set<ObservationTask> finished = new HashSet<>();
         ObservationTask shownTask = null;
         long shownElapsed = 0;
+        var eye = player.getEyePosition();
         for (ObservationTask task : activeTasks) {
-            if (!task.matches(player.level(), hit)) {
+            double distance = ObservationRay.targetDistance(player, target.entity(), task.configuredDistance());
+            if (!eye.closerThan(hit.getLocation(), distance) || !task.matches(player.level(), hit)) {
                 continue;
             }
             long start = sameTarget ? previous.starts.getOrDefault(task, now) : now;
@@ -165,7 +170,7 @@ public final class QuestObservationService {
         boolean sameProgress = sameTarget && shownTask == previous.shownTask;
         int id = sameTarget ? previous.id : player.server.getTickCount();
         if (!sameProgress || shownElapsed % HUD_SYNC_INTERVAL == 0 || finished.contains(shownTask)) {
-            sendProgress(player, id, target, shownElapsed, shownTask.durationTicks());
+            sendProgress(player, id, target, shownElapsed, shownTask, scanDistance);
         }
         if (starts.isEmpty()) {
             ATTEMPTS.remove(player.getUUID());
@@ -202,25 +207,6 @@ public final class QuestObservationService {
         return active;
     }
 
-    // 使用与游戏准星相同的交互距离和遮挡顺序，取服务端玩家本刻的视线。
-    private static @Nullable HitResult pick(ServerPlayer player) {
-        double blockRange = player.blockInteractionRange();
-        double entityRange = player.entityInteractionRange();
-        double range = Math.max(blockRange, entityRange);
-        var eye = player.getEyePosition();
-        var blockHit = player.pick(range, 1, false);
-        double blockDistanceSquared = eye.distanceToSqr(blockHit.getLocation());
-        var ray = player.getViewVector(1).scale(Math.sqrt(blockDistanceSquared));
-        var entityHit = ProjectileUtil.getEntityHitResult(player, eye, eye.add(ray),
-                player.getBoundingBox().expandTowards(ray).inflate(1),
-                entity -> entity.isPickable() && !entity.isSpectator(), blockDistanceSquared);
-        if (entityHit != null && eye.distanceToSqr(entityHit.getLocation()) < blockDistanceSquared) {
-            return eye.closerThan(entityHit.getLocation(), entityRange) ? entityHit : null;
-        }
-        return blockHit.getType() == HitResult.Type.BLOCK && eye.closerThan(blockHit.getLocation(), blockRange)
-                ? blockHit : null;
-    }
-
     private static void clear(ServerPlayer player) {
         Attempt previous = ATTEMPTS.remove(player.getUUID());
         if (previous != null) {
@@ -230,13 +216,17 @@ public final class QuestObservationService {
         }
     }
 
-    private static void sendProgress(ServerPlayer player, int attemptId, ObservationHit hit, long elapsed, long duration) {
+    private static void sendProgress(ServerPlayer player, int attemptId, ObservationHit hit, long elapsed,
+                                     ObservationTask task, double scanDistance) {
         CompoundTag data = new CompoundTag();
         data.putInt("attempt", attemptId);
         data.putBoolean("entity", hit.entity());
         data.putLong("target", hit.id());
         data.putLong("elapsed", elapsed);
-        data.putLong("duration", duration);
+        data.putLong("duration", task.durationTicks());
+        data.putDouble("distance", task.configuredDistance());
+        data.putDouble("scanDistance", scanDistance);
+        data.putString("text", task.observationText);
         RPCPacketDistributor.rpcToPlayer(player, S2CPayload.SYNC_OBSERVATION_PROGRESS, data);
     }
 

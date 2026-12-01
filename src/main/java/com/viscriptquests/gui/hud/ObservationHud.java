@@ -1,5 +1,6 @@
 package com.viscriptquests.gui.hud;
 
+import com.google.common.base.Suppliers;
 import com.lowdragmc.lowdraglib2.gui.hud.ModularHudLayer;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
@@ -12,6 +13,7 @@ import com.lowdragmc.lowdraglib2.networking.rpc.RPCPacketDistributor;
 import com.viscriptquests.ViScriptQuests;
 import com.viscriptquests.network.c2s.C2SPayload;
 import com.viscriptquests.quest.data.runtime.ObservationHit;
+import com.viscriptquests.quest.data.runtime.ObservationRay;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
@@ -23,6 +25,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.HitResult;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -30,10 +33,13 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.function.Supplier;
+
 /** 在准星下方展示服务端确认的连续观察进度。 */
 @EventBusSubscriber(modid = ViScriptQuests.MOD_ID, value = Dist.CLIENT)
 public final class ObservationHud implements ModularHudLayer {
     public static final ResourceLocation ID = ViScriptQuests.id("observation_hud");
+    private static final Component DEFAULT_TEXT = Component.translatable("viscript_quests.hud.observing");
     private static final int BAR_WIDTH = 100;
     private static final int FINISHED_DISPLAY_TICKS = 6;
     private static final int MAX_PREDICTION_TICKS = 4;
@@ -43,10 +49,13 @@ public final class ObservationHud implements ModularHudLayer {
     private static int interruptedAttempt = Integer.MIN_VALUE;
     private static boolean receivedObservationSync;
     private static boolean paused;
-    private final ProgressBar bar = new ProgressBar();
-    private final ModularUI modularUI;
+    private final Supplier<HudView> view = Suppliers.memoize(ObservationHud::createView);
 
     private ObservationHud() {
+    }
+
+    private static HudView createView() {
+        var bar = new ProgressBar();
         var root = new UIElement().layout(layout -> layout.widthPercent(100).heightPercent(100));
         var panel = new UIElement().layout(layout -> layout.positionType(TaffyPosition.ABSOLUTE)
                 .topPercent(50).widthPercent(100).paddingTop(13).gapAll(3)
@@ -60,17 +69,17 @@ public final class ObservationHud implements ModularHudLayer {
         bar.barBackground.style(style -> style.backgroundTexture(new ColorRectTexture(0xCB38383D)));
         bar.bar.style(style -> style.backgroundTexture(new ColorRectTexture(0xFFFFD45A)));
         var label = new Label();
-        label.setText(Component.translatable("viscript_quests.hud.observing"));
+        label.setText(DEFAULT_TEXT);
         label.layout(layout -> layout.widthPercent(100));
         label.textStyle(style -> style.textAlignHorizontal(Horizontal.CENTER).textColor(0xFFF4E2AF));
         panel.addChildren(bar, label);
         root.addChild(panel);
-        modularUI = new ModularUI(UI.of(root));
+        return new HudView(new ModularUI(UI.of(root)), bar, label);
     }
 
     @Override
     public ModularUI getModularUI() {
-        return modularUI;
+        return view.get().ui();
     }
 
     /**
@@ -89,8 +98,10 @@ public final class ObservationHud implements ModularHudLayer {
             }
         } else if (!paused && attempt != interruptedAttempt && minecraft.player != null && minecraft.level != null) {
             ObservationHit target = new ObservationHit(data.getBoolean("entity"), data.getLong("target"));
+            String customText = data.getString("text");
+            Component text = customText.isBlank() ? DEFAULT_TEXT : Component.translatableWithFallback(customText, customText);
             progress = new Progress(minecraft.player, minecraft.level, attempt, target, data.getLong("elapsed"),
-                    duration, minecraft.player.tickCount);
+                    duration, minecraft.player.tickCount, data.getDouble("distance"), data.getDouble("scanDistance"), text);
         }
     }
 
@@ -103,7 +114,7 @@ public final class ObservationHud implements ModularHudLayer {
     @Override
     public void render(GuiGraphics graphics, DeltaTracker deltaTracker) {
         Minecraft minecraft = Minecraft.getInstance();
-        Progress current = visibleProgress(minecraft);
+        Progress current = visibleProgress(minecraft, deltaTracker.getGameTimeDeltaPartialTick(true));
         if (current == null || minecraft.options.hideGui) {
             return;
         }
@@ -114,7 +125,11 @@ public final class ObservationHud implements ModularHudLayer {
             filled = Math.min(BAR_WIDTH - 1, (int) (BAR_WIDTH * elapsed / current.duration));
         }
 
-        bar.setProgress((float) filled / BAR_WIDTH);
+        HudView hud = view.get();
+        hud.bar().setProgress((float) filled / BAR_WIDTH);
+        if (!current.text.equals(hud.label().getText())) {
+            hud.label().setText(current.text);
+        }
         ModularHudLayer.super.render(graphics, deltaTracker);
     }
 
@@ -130,7 +145,7 @@ public final class ObservationHud implements ModularHudLayer {
             progress = null;
             RPCPacketDistributor.rpcToServer(C2SPayload.SET_OBSERVATION_PAUSED, paused);
         }
-        visibleProgress(minecraft);
+        visibleProgress(minecraft, 1.0f);
     }
 
     @SubscribeEvent
@@ -141,7 +156,7 @@ public final class ObservationHud implements ModularHudLayer {
         paused = false;
     }
 
-    private static @Nullable Progress visibleProgress(Minecraft minecraft) {
+    private static @Nullable Progress visibleProgress(Minecraft minecraft, float partialTick) {
         Progress current = progress;
         if (current == null) {
             return null;
@@ -153,7 +168,12 @@ public final class ObservationHud implements ModularHudLayer {
         if (!hasCrosshair(minecraft)) {
             return null;
         }
-        if (!current.hit.equals(ObservationHit.from(minecraft.hitResult))) {
+        HitResult hit = minecraft.hitResult;
+        if (current.scanDistance > 0.0) {
+            double nativeDistance = Math.max(current.player.blockInteractionRange(), current.player.entityInteractionRange());
+            hit = ObservationRay.pick(current.player, partialTick, Math.max(nativeDistance, current.scanDistance));
+        }
+        if (!current.hit.equals(ObservationHit.from(hit))) {
             progress = null;
             interruptedAttempt = current.attempt;
             if (minecraft.getConnection() != null) {
@@ -165,6 +185,12 @@ public final class ObservationHud implements ModularHudLayer {
             progress = null;
             return null;
         }
+        if (current.scanDistance > 0.0) {
+            double distance = ObservationRay.targetDistance(current.player, current.hit.entity(), current.distance);
+            if (!current.player.getEyePosition(partialTick).closerThan(hit.getLocation(), distance)) {
+                return null;
+            }
+        }
         return current;
     }
 
@@ -173,8 +199,11 @@ public final class ObservationHud implements ModularHudLayer {
                 && minecraft.options.getCameraType().isFirstPerson();
     }
 
+    private record HudView(ModularUI ui, ProgressBar bar, Label label) {
+    }
+
     private record Progress(LocalPlayer player, ClientLevel level, int attempt, ObservationHit hit, long elapsed,
-                            long duration, int receivedAt) {
+                            long duration, int receivedAt, double distance, double scanDistance, Component text) {
         private boolean completed() {
             return elapsed >= duration;
         }

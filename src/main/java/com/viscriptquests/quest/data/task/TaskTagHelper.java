@@ -9,6 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
@@ -32,6 +33,11 @@ final class TaskTagHelper {
     static boolean matchesBlock(BlockState state, String tagId) {
         var id = parseId(tagId);
         return id != null && state != null && state.is(TagKey.create(Registries.BLOCK, id));
+    }
+
+    static boolean matchesEntityType(EntityType<?> type, String tagId) {
+        var id = parseId(tagId);
+        return id != null && type.is(TagKey.create(Registries.ENTITY_TYPE, id));
     }
 
     static int countItems(ServerPlayer player, String tagId) {

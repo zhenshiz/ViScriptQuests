@@ -12,10 +12,12 @@ import com.viscript_lib.gui.components.search.BiomeSearchBox;
 import com.viscript_lib.gui.components.search.BlockTagSearchBox;
 import com.viscript_lib.gui.components.search.DimensionSearchBox;
 import com.viscript_lib.gui.components.search.EntityTypeSearchBox;
+import com.viscript_lib.gui.components.search.EntityTypeTagSearchBox;
 import com.viscript_lib.gui.components.search.ItemTagSearchBox;
 import com.viscript_lib.gui.components.search.StructureSearchBox;
 import com.viscriptquests.compat.ponder.PonderComponentSearch;
 import com.viscriptquests.gui.blueprint.data.QuestRegistryId;
+import com.viscriptquests.quest.data.task.ObservationTask;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -60,6 +62,9 @@ public final class QuestRegistryIdConfigurator {
         }
         if (QuestBlueprintTypes.ANY_ENTITY_TYPE_ID.equals(typeHandle)) {
             return createEntityType(name, valueConfigurable, false);
+        }
+        if (QuestBlueprintTypes.ENTITY_TYPE_TAG_ID.equals(typeHandle)) {
+            return createEntityTypeTag(name, valueConfigurable);
         }
         if (QuestBlueprintTypes.ITEM_TAG_ID.equals(typeHandle)) {
             return createItemTag(name, valueConfigurable);
@@ -123,6 +128,18 @@ public final class QuestRegistryIdConfigurator {
                 value -> TagKey.create(Registries.BLOCK, idOrDefault(value, DEFAULT_BLOCK_TAG_ID)),
                 BlockTagSearchBox::getBlockTagIdString,
                 BlockTagSearchBox::new
+        );
+    }
+
+    private static Configurator createEntityTypeTag(String name, IFieldValueConfigurable valueConfigurable) {
+        String defaultId = ObservationTask.DEFAULT_ENTITY_TYPE_TAG;
+        return createSearchBoxConfigurator(
+                name,
+                valueConfigurable,
+                defaultId,
+                value -> TagKey.create(Registries.ENTITY_TYPE, idOrDefault(value, defaultId)),
+                EntityTypeTagSearchBox::getEntityTypeTagIdString,
+                EntityTypeTagSearchBox::new
         );
     }
 

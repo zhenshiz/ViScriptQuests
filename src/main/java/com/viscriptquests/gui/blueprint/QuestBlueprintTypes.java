@@ -40,6 +40,7 @@ import com.viscriptquests.quest.data.ItemUseHand;
 import com.viscriptquests.quest.data.LocationGuideMarkerProvider;
 import com.viscriptquests.quest.data.LocationTargetType;
 import com.viscriptquests.quest.data.LocationWaypointColor;
+import com.viscriptquests.quest.data.ObservationEntityTargetType;
 import com.viscriptquests.quest.data.ObservationTargetType;
 import com.viscriptquests.quest.data.QuestJoinMode;
 import com.viscriptquests.quest.data.QuestSubmitMode;
@@ -47,6 +48,7 @@ import com.viscriptquests.quest.data.TaskObjectiveType;
 import com.viscriptquests.quest.data.LootTableConfig;
 import com.viscriptquests.quest.data.VariableMutationOp;
 import com.viscriptquests.quest.data.reward.LootTableReward;
+import com.viscriptquests.quest.data.task.ObservationTask;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyDimension;
@@ -71,6 +73,7 @@ public final class QuestBlueprintTypes {
     public static final TypeHandle ITEM_TARGET_TYPE = TypeHandleHelpers.fromType(ItemTargetType.class);
     public static final TypeHandle BLOCK_TARGET_TYPE = TypeHandleHelpers.fromType(BlockTargetType.class);
     public static final TypeHandle OBSERVATION_TARGET_TYPE = TypeHandleHelpers.fromType(ObservationTargetType.class);
+    public static final TypeHandle OBSERVATION_ENTITY_TARGET_TYPE = TypeHandleHelpers.fromType(ObservationEntityTargetType.class);
     // 小任务目标语义：必做、可选、失败条件
     public static final TypeHandle OBJECTIVE_TYPE = TypeHandleHelpers.fromType(TaskObjectiveType.class);
     // 汇合模式枚举，表达任选、全做、至少完成 N 个
@@ -107,6 +110,7 @@ public final class QuestBlueprintTypes {
     public static final TypeHandle ENTITY_TYPE_ID = TypeHandleHelpers.customType(QuestRegistryId.class, "viscript_quests:entity_type_id", "EntityTypeId");
     // 任意实体类型 ID，用于实体交互等目标，不限制为 LivingEntity
     public static final TypeHandle ANY_ENTITY_TYPE_ID = TypeHandleHelpers.customType(QuestRegistryId.class, "viscript_quests:any_entity_type_id", "AnyEntityTypeId");
+    public static final TypeHandle ENTITY_TYPE_TAG_ID = TypeHandleHelpers.customType(QuestRegistryId.class, "viscript_quests:entity_type_tag_id", "EntityTypeTagId");
     public static final TypeHandle ITEM_TAG_ID = TypeHandleHelpers.customType(QuestRegistryId.class, "viscript_quests:item_tag_id", "ItemTagId");
     public static final TypeHandle BLOCK_TAG_ID = TypeHandleHelpers.customType(QuestRegistryId.class, "viscript_quests:block_tag_id", "BlockTagId");
     // 生物群系 ID，用于位置目标动态定位。
@@ -129,6 +133,7 @@ public final class QuestBlueprintTypes {
         registerRegistryIdType(DIMENSION_ID, "minecraft:overworld");
         registerRegistryIdType(ENTITY_TYPE_ID, "minecraft:pig");
         registerRegistryIdType(ANY_ENTITY_TYPE_ID, "minecraft:pig");
+        registerRegistryIdType(ENTITY_TYPE_TAG_ID, ObservationTask.DEFAULT_ENTITY_TYPE_TAG);
         registerRegistryIdType(ITEM_TAG_ID, "minecraft:logs");
         registerRegistryIdType(BLOCK_TAG_ID, "minecraft:logs");
         registerRegistryIdType(BIOME_ID, "minecraft:plains");
