@@ -7,6 +7,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.CustomNodeModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption;
@@ -14,6 +15,7 @@ import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.viscript_lib.gui.components.search.ItemTagSearchBox;
 import com.viscript_lib.gui.components.search.BlockTagSearchBox;
@@ -30,6 +32,7 @@ import com.viscriptquests.gui.blueprint.node.task.EatFoodTaskNode;
 import com.viscriptquests.gui.editor.QuestProject;
 import com.viscriptquests.quest.data.ItemTargetType;
 import com.viscriptquests.quest.data.BlockTargetType;
+import com.viscriptquests.quest.data.DisplayIcon;
 import com.viscriptquests.quest.data.task.ItemTask;
 import com.viscriptquests.quest.data.task.BreakBlockTask;
 import com.viscriptquests.quest.data.task.EatFoodTask;
@@ -57,7 +60,7 @@ public final class QuestTargetTagEditorScenario implements UIScenario {
     @Override
     public void define(ScenarioBuilder s) {
         s.openModularUI("open real objective parameter panels", context -> {
-                    createGraph();
+                    createGraph(context);
                     var root = new UIElement().layout(layout -> layout.widthPercent(100).heightPercent(100)
                             .flexDirection(FlexDirection.ROW).alignItems(AlignItems.FLEX_START)
                             .justifyContent(AlignContent.CENTER).paddingAll(12).gapAll(10));
@@ -111,8 +114,15 @@ public final class QuestTargetTagEditorScenario implements UIScenario {
                 }).screenshot("tag_objective_options").closeScreen();
     }
 
-    private void createGraph() {
+    private void createGraph(TestContext context) {
         graph = new QuestBlueprintGraph();
+        // 用工程中保存的类型 ID 查询，覆盖冷启动后尚未定义任何节点的读取时机。
+        context.check("saved item tag type resolves before the first node",
+                TypeHandle.create("viscript_quests:item_tag_id").resolve() == QuestRegistryId.class);
+        context.check("saved item stack type resolves before the first node",
+                TypeHandle.create("viscript_quests:item_identity_stack").resolve() == ItemStack.class);
+        context.check("saved display icon type resolves before the first node",
+                TypeHandle.create("viscript_quests:display_icon").resolve() == DisplayIcon.class);
         var start = create(graph.graphModel, new QuestStartNode());
         var step = (QuestSubQuestNodeModel) create(graph.graphModel, new SubQuestNode());
         var end = create(graph.graphModel, new QuestEndNode());

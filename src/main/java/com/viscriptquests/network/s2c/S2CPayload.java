@@ -4,6 +4,7 @@ import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.networking.rpc.RPCPacket;
 import com.lowdragmc.lowdraglib2.syncdata.rpc.RPCSender;
 import com.viscriptquests.ViScriptQuests;
+import com.viscriptquests.gui.hud.ObservationHud;
 import com.viscriptquests.gui.hud.QuestCompletionToastHud;
 import com.viscriptquests.gui.hud.QuestHudData;
 import com.viscriptquests.quest.data.runtime.QuestCompletionToastData;
@@ -17,6 +18,20 @@ public class S2CPayload {
     public static final String SYNC_QUEST_HUD = ViScriptQuests.MOD_ID + ":sync_quest_hud";
     public static final String SYNC_QUEST_BOOK = ViScriptQuests.MOD_ID + ":sync_quest_book";
     public static final String SHOW_QUEST_COMPLETION_TOAST = ViScriptQuests.MOD_ID + ":show_quest_completion_toast";
+    public static final String SYNC_OBSERVATION_PROGRESS = ViScriptQuests.MOD_ID + ":sync_observation_progress";
+
+    /**
+     * 同步正在观察的命中对象及观测刻数。缺少总刻数表示清除对应尝试的进度条。
+     *
+     * @param sender 服务端连接
+     * @param data 包含尝试编号及可选的对象和时间数据
+     */
+    @RPCPacket(SYNC_OBSERVATION_PROGRESS)
+    public static void syncObservationProgress(RPCSender sender, CompoundTag data) {
+        if (sender.isServer() && LDLib2.isClient()) {
+            ObservationHud.update(data);
+        }
+    }
 
     // 服务端发送项目图数据到客户端，打开编辑器并加载该图
     @RPCPacket(OPEN_EDITOR_WITH_PROJECT)

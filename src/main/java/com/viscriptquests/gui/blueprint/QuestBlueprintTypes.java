@@ -40,6 +40,7 @@ import com.viscriptquests.quest.data.ItemUseHand;
 import com.viscriptquests.quest.data.LocationGuideMarkerProvider;
 import com.viscriptquests.quest.data.LocationTargetType;
 import com.viscriptquests.quest.data.LocationWaypointColor;
+import com.viscriptquests.quest.data.ObservationTargetType;
 import com.viscriptquests.quest.data.QuestJoinMode;
 import com.viscriptquests.quest.data.QuestSubmitMode;
 import com.viscriptquests.quest.data.TaskObjectiveType;
@@ -69,6 +70,7 @@ public final class QuestBlueprintTypes {
     public static final TypeHandle ITEM_USE_HAND = TypeHandleHelpers.fromType(ItemUseHand.class);
     public static final TypeHandle ITEM_TARGET_TYPE = TypeHandleHelpers.fromType(ItemTargetType.class);
     public static final TypeHandle BLOCK_TARGET_TYPE = TypeHandleHelpers.fromType(BlockTargetType.class);
+    public static final TypeHandle OBSERVATION_TARGET_TYPE = TypeHandleHelpers.fromType(ObservationTargetType.class);
     // 小任务目标语义：必做、可选、失败条件
     public static final TypeHandle OBJECTIVE_TYPE = TypeHandleHelpers.fromType(TaskObjectiveType.class);
     // 汇合模式枚举，表达任选、全做、至少完成 N 个
@@ -133,6 +135,10 @@ public final class QuestBlueprintTypes {
         registerRegistryIdType(STRUCTURE_ID, "minecraft:village_plains");
         registerRegistryIdType(ADVANCEMENT_ID, "minecraft:story/root");
         registerRegistryIdType(PONDER_COMPONENT_ID, "minecraft:crafting_table");
+    }
+
+    static void ensureRegistered() {
+        // 调用此方法会触发本类的静态注册。LDLib2 读取已保存的常量时，节点选项尚未定义。
     }
 
     private static String namespacedType(String path) {
