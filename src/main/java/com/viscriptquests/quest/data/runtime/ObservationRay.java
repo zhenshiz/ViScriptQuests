@@ -73,6 +73,9 @@ public final class ObservationRay {
         var missing = BlockGetter.traverseBlocks(from, to, level,
                 (world, pos) -> world.getChunkForCollisions(pos.getX(), pos.getZ()) == null ? pos.immutable() : null,
                 world -> null);
+        if (missing == null) {
+            return end;
+        }
         return new AABB(missing).clip(from, to)
                 .map(boundary -> start.lerp(end, from.distanceTo(boundary) / from.distanceTo(to)))
                 .orElse(start);
