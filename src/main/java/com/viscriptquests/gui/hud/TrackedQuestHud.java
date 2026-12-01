@@ -83,7 +83,7 @@ public class TrackedQuestHud extends UIElement {
 
         taskTitle.layout(layout -> {
             layout.widthPercent(100);
-            layout.height(TITLE_HEIGHT);
+            layout.minHeight(TITLE_HEIGHT);
         });
         taskTitle.setId("tracked_quest_hud_title");
 
@@ -151,11 +151,9 @@ public class TrackedQuestHud extends UIElement {
 
         taskTitle.setText(Component.literal(snapshot.task().title));
         objectivesColumn.clearAllChildren();
-        int visibleRows = 0;
         if (snapshot.task().objectives.isEmpty()) {
             objectivesColumn.addChild(createObjectiveRow(snapshot.task().displayIcon,
                     snapshot.task().displayTaskHint(), null, TEXT_MAIN, theme));
-            updateCardHeight(theme, 1);
             return;
         }
         for (TaskObjectiveProgress objective : snapshot.task().objectives) {
@@ -166,15 +164,16 @@ public class TrackedQuestHud extends UIElement {
                     theme == QuestHudTheme.CHARCOAL ? objective.displayHint() : objective.progressHint(),
                     theme == QuestHudTheme.CHARCOAL ? displayProgress(objective) : null,
                     objective.displayTextColor(), theme));
-            visibleRows++;
         }
-        updateCardHeight(theme, visibleRows);
     }
 
     private void applyTheme(QuestHudTheme theme) {
         boolean charcoal = theme == QuestHudTheme.CHARCOAL;
         card.style(style -> style.backgroundTexture(charcoal ? CHARCOAL_BACKGROUND : IGuiTexture.EMPTY));
-        taskTitle.textStyle(style -> style.textColor(charcoal ? 0xFFE5C272 : TEXT_TITLE));
+        taskTitle.textStyle(style -> style
+                .textColor(charcoal ? 0xFFE5C272 : TEXT_TITLE)
+                .textWrap(charcoal ? TextWrap.WRAP : TextWrap.HIDE)
+                .adaptiveHeight(charcoal));
         card.layout(layout -> {
             layout.paddingAll(charcoal ? 4 : 0);
             layout.gapAll(charcoal ? 3 : 4);
@@ -184,15 +183,6 @@ public class TrackedQuestHud extends UIElement {
         card.addChild(taskTitle);
         if (charcoal) card.addChild(divider);
         card.addChild(objectivesColumn);
-    }
-
-    private void updateCardHeight(QuestHudTheme theme, int rows) {
-        boolean charcoal = theme == QuestHudTheme.CHARCOAL;
-        int rowHeight = charcoal ? 16 : OBJECTIVE_ROW_HEIGHT;
-        int rowGap = charcoal ? 1 : 2;
-        int height = (charcoal ? 8 + TITLE_HEIGHT + 1 + 6 : TITLE_HEIGHT + 4)
-                + rows * rowHeight + Math.max(0, rows - 1) * rowGap;
-        card.layout(layout -> layout.height(height));
     }
 
     private static Component displayProgress(TaskObjectiveProgress objective) {
@@ -228,7 +218,7 @@ public class TrackedQuestHud extends UIElement {
         row.addClass("tracked-quest-hud-row");
         row.layout(layout -> {
             layout.widthPercent(100);
-            layout.height(charcoal ? 16 : OBJECTIVE_ROW_HEIGHT);
+            layout.minHeight(charcoal ? 16 : OBJECTIVE_ROW_HEIGHT);
             layout.flexDirection(FlexDirection.ROW);
             layout.alignItems(AlignItems.CENTER);
             layout.gapAll(2);
@@ -236,12 +226,11 @@ public class TrackedQuestHud extends UIElement {
         });
         if (charcoal) row.style(style -> style.backgroundTexture(new ColorRectTexture(0x49373330)));
 
-        Label text = label(FONT_BODY, textColor, !charcoal);
+        Label text = label(FONT_BODY, textColor, true);
         text.setText(hint == null ? Component.empty() : hint);
         text.layout(layout -> {
             layout.width(0);
             layout.flex(1);
-            layout.height(OBJECTIVE_ROW_HEIGHT);
         });
 
         row.addChildren(createHudIcon(icon), text);

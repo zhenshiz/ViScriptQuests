@@ -68,6 +68,7 @@ public class QuestBlueprintGraph extends Graph {
 
     @Override
     protected CustomGraphModelImpl createGraphModel() {
+        QuestBlueprintTypes.ensureRegistered();
         return new QuestBlueprintGraphModel(this);
     }
 }

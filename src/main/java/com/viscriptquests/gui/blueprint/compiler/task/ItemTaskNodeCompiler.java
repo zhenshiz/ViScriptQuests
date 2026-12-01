@@ -6,6 +6,7 @@ import com.viscriptquests.gui.blueprint.compiler.IQuestTaskNodeCompiler;
 import com.viscriptquests.gui.blueprint.compiler.QuestCompileContext;
 import com.viscriptquests.gui.blueprint.node.task.ItemTaskNode;
 import com.viscriptquests.quest.data.ItemMatchRule;
+import com.viscriptquests.quest.data.ItemTargetType;
 import com.viscriptquests.quest.data.task.ITask;
 import com.viscriptquests.quest.data.task.ItemTask;
 import net.minecraft.world.item.ItemStack;
@@ -21,6 +22,10 @@ public class ItemTaskNodeCompiler implements IQuestTaskNodeCompiler {
     public ITask compileTask(QuestCompileContext context, CustomNodeModelImpl node, String stepId) {
         ItemTask task = new ItemTask();
         task.stepId = stepId;
+        task.itemTargetType = ItemTargetType.fromValue(context.getOptionValue(node, "item_target_type"));
+        if (context.getOptionValue(node, "item_tag") != null) {
+            task.itemTag = context.getString(node, "item_tag");
+        }
         ItemStack stack = context.getItemStack(node, "item_stack");
         task.itemStack = stack.isEmpty() ? ItemStack.EMPTY : stack.copyWithCount(1);
         task.itemCount = context.tracePortIntValue(node, "item_count", 1, 1);

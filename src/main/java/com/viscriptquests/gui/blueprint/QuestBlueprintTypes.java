@@ -28,6 +28,7 @@ import com.viscriptquests.gui.blueprint.data.QuestRegistryId;
 import com.viscriptquests.quest.data.*;
 import com.viscriptquests.quest.data.DisplayIcon.IconType;
 import com.viscriptquests.quest.data.reward.LootTableReward;
+import com.viscriptquests.quest.data.task.ObservationTask;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyDimension;
@@ -48,6 +49,10 @@ public final class QuestBlueprintTypes {
     // 任务提交模式枚举
     public static final TypeHandle SUBMIT_MODE = TypeHandleHelpers.fromType(QuestSubmitMode.class);
 //    public static final TypeHandle ITEM_USE_HAND = TypeHandleHelpers.fromType(ItemUseHand.class);
+    public static final TypeHandle ITEM_TARGET_TYPE = TypeHandleHelpers.fromType(ItemTargetType.class);
+    public static final TypeHandle BLOCK_TARGET_TYPE = TypeHandleHelpers.fromType(BlockTargetType.class);
+    public static final TypeHandle OBSERVATION_TARGET_TYPE = TypeHandleHelpers.fromType(ObservationTargetType.class);
+    public static final TypeHandle OBSERVATION_ENTITY_TARGET_TYPE = TypeHandleHelpers.fromType(ObservationEntityTargetType.class);
     // 小任务目标语义：必做、可选、失败条件
     public static final TypeHandle OBJECTIVE_TYPE = TypeHandleHelpers.fromType(TaskObjectiveType.class);
     // 汇合模式枚举，表达任选、全做、至少完成 N 个
@@ -84,11 +89,14 @@ public final class QuestBlueprintTypes {
     public static final TypeHandle ENTITY_TYPE_ID = TypeHandleHelpers.customType(QuestRegistryId.class, "viscript_quests:entity_type_id", "EntityTypeId");
     // 任意实体类型 ID，用于实体交互等目标，不限制为 LivingEntity
     public static final TypeHandle ANY_ENTITY_TYPE_ID = TypeHandleHelpers.customType(QuestRegistryId.class, "viscript_quests:any_entity_type_id", "AnyEntityTypeId");
+    public static final TypeHandle ENTITY_TYPE_TAG_ID = TypeHandleHelpers.customType(QuestRegistryId.class, "viscript_quests:entity_type_tag_id", "EntityTypeTagId");
+    public static final TypeHandle ITEM_TAG_ID = TypeHandleHelpers.customType(QuestRegistryId.class, "viscript_quests:item_tag_id", "ItemTagId");
+    public static final TypeHandle BLOCK_TAG_ID = TypeHandleHelpers.customType(QuestRegistryId.class, "viscript_quests:block_tag_id", "BlockTagId");
     // 生物群系 ID，用于位置目标动态定位。
     public static final TypeHandle BIOME_ID = TypeHandleHelpers.customType(QuestRegistryId.class, "viscript_quests:biome_id", "BiomeId");
     // 结构 ID，用于位置目标动态定位。
     public static final TypeHandle STRUCTURE_ID = TypeHandleHelpers.customType(QuestRegistryId.class, "viscript_quests:structure_id", "StructureId");
-    // 进度 ID，使用 VSL 的数据包 JSON 文件补全框读取 advancement 资源
+    // 进度 ID，使用 VSL 的进度补全框读取服务端已加载的进度。
     public static final TypeHandle ADVANCEMENT_ID = TypeHandleHelpers.customType(QuestRegistryId.class, "viscript_quests:advancement_id", "AdvancementId");
     // 思索组件 ID，来自 Ponder Index 中实际注册了教程的物品/方块。
     public static final TypeHandle PONDER_COMPONENT_ID = TypeHandleHelpers.customType(QuestRegistryId.class,
@@ -104,10 +112,17 @@ public final class QuestBlueprintTypes {
         registerRegistryIdType(DIMENSION_ID, "minecraft:overworld");
         registerRegistryIdType(ENTITY_TYPE_ID, "minecraft:pig");
         registerRegistryIdType(ANY_ENTITY_TYPE_ID, "minecraft:pig");
+        registerRegistryIdType(ENTITY_TYPE_TAG_ID, ObservationTask.DEFAULT_ENTITY_TYPE_TAG);
+        registerRegistryIdType(ITEM_TAG_ID, "minecraft:logs");
+        registerRegistryIdType(BLOCK_TAG_ID, "minecraft:logs");
         registerRegistryIdType(BIOME_ID, "minecraft:plains");
         registerRegistryIdType(STRUCTURE_ID, "minecraft:village_plains");
         registerRegistryIdType(ADVANCEMENT_ID, "minecraft:story/root");
         registerRegistryIdType(PONDER_COMPONENT_ID, "minecraft:crafting_table");
+    }
+
+    static void ensureRegistered() {
+        // 调用此方法会触发本类的静态注册。LDLib2 读取已保存的常量时，节点选项尚未定义。
     }
 
     private static String namespacedType(String path) {

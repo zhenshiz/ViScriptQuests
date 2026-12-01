@@ -19,6 +19,10 @@ public class ItemTask extends ITask {
     @Persisted
     public ItemStack itemStack = ItemStack.EMPTY;
     @Persisted
+    public ItemTargetType itemTargetType = ItemTargetType.ITEM;
+    @Persisted
+    public String itemTag = "minecraft:logs";
+    @Persisted
     public int itemCount = 1;
     @Persisted
     public final List<QuestValueToken> itemCountExpression = new ArrayList<>();
@@ -46,6 +50,9 @@ public class ItemTask extends ITask {
 
     @Override
     public boolean onComplete(ServerPlayer player, Map<String, QuestVariableValue> questVariables) {
+        if (itemTargetType == ItemTargetType.TAG && !hasValidTarget()) {
+            return false;
+        }
         if (!consumeItem) {
             return true;
         }
@@ -94,7 +101,7 @@ public class ItemTask extends ITask {
     @Override
     public boolean submitObjective(ServerPlayer player, TaskObjectiveProgress progress,
                                    Map<String, QuestVariableValue> questVariables) {
-        if (submitMode.isAutoSubmit() || !progress.isActive() || itemIdentityStack().isEmpty()) {
+        if (submitMode.isAutoSubmit() || !progress.isActive() || !hasValidTarget()) {
             return false;
         }
         int required = getRequiredAmount(questVariables, player);
@@ -139,26 +146,35 @@ public class ItemTask extends ITask {
 
     @Override
     protected Component getDefaultTaskHint(ServerPlayer player, Map<String, QuestVariableValue> questVariables) {
-        ItemStack identity = itemIdentityStack();
-        if (identity.isEmpty()) return Component.empty();
+        Component targetName;
+        if (itemTargetType == ItemTargetType.TAG) {
+            targetName = TaskTagHelper.displayName(itemTag);
+        } else {
+            ItemStack identity = itemIdentityStack();
+            if (identity.isEmpty()) return Component.empty();
+            targetName = identity.getDisplayName().copy().setStyle(Style.EMPTY);
+        }
         int count = getRequiredAmount(questVariables, player);
         String key = consumeItem
                 ? "viscript_quests.task_hint.item_task.submit"
                 : "viscript_quests.task_hint.item_task.have";
-        return Component.translatable(key, count, identity.getDisplayName().copy().setStyle(Style.EMPTY));
+        return Component.translatable(key, count, targetName);
     }
 
     @Override
     public DisplayIcon getDisplayIcon() {
-        return DisplayIcon.item(itemIdentityStack());
+        return DisplayIcon.item(getRecipeLookupItem());
     }
 
     @Override
     public ItemStack getRecipeLookupItem() {
-        return itemIdentityStack();
+        return itemTargetType == ItemTargetType.TAG ? TaskTagHelper.itemIcon(itemTag) : itemIdentityStack();
     }
 
     private int getPlayerItemCount(ServerPlayer player) {
+        if (itemTargetType == ItemTargetType.TAG) {
+            return TaskTagHelper.countItems(player, itemTag);
+        }
         if (itemIdentityStack().isEmpty()) {
             return 0;
         }
@@ -167,6 +183,11 @@ public class ItemTask extends ITask {
     }
 
     private boolean removePlayerItems(ServerPlayer player, int count) {
+        if (itemTargetType == ItemTargetType.TAG) {
+            boolean removed = TaskTagHelper.removeItems(player, itemTag, count);
+            if (player != null) player.containerMenu.broadcastChanges();
+            return removed;
+        }
         if (player == null || itemIdentityStack().isEmpty() || count <= 0) {
             return true;
         }
@@ -178,5 +199,9 @@ public class ItemTask extends ITask {
 
     private ItemStack itemIdentityStack() {
         return itemStack == null || itemStack.isEmpty() ? ItemStack.EMPTY : itemStack.copyWithCount(1);
+    }
+
+    private boolean hasValidTarget() {
+        return itemTargetType == ItemTargetType.TAG ? TaskTagHelper.hasItems(itemTag) : !itemIdentityStack().isEmpty();
     }
 }

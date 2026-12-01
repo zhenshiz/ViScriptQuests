@@ -10,12 +10,14 @@ import com.lowdragmc.lowdraglib2.utils.search.IResultHandler;
 import com.viscript_lib.gui.components.search.*;
 import com.viscriptquests.compat.ponder.PonderComponentSearch;
 import com.viscriptquests.gui.blueprint.data.QuestRegistryId;
+import com.viscriptquests.quest.data.task.ObservationTask;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.biome.Biome;
 
@@ -31,6 +33,8 @@ import java.util.function.Function;
 public final class QuestRegistryIdConfigurator {
     private static final String DEFAULT_DIMENSION_ID = "minecraft:overworld";
     private static final String DEFAULT_ENTITY_TYPE_ID = "minecraft:pig";
+    private static final String DEFAULT_ITEM_TAG_ID = "minecraft:logs";
+    private static final String DEFAULT_BLOCK_TAG_ID = "minecraft:logs";
     private static final String DEFAULT_BIOME_ID = "minecraft:plains";
     private static final String DEFAULT_STRUCTURE_ID = "minecraft:village_plains";
     private static final String DEFAULT_ADVANCEMENT_ID = "minecraft:story/root";
@@ -49,6 +53,15 @@ public final class QuestRegistryIdConfigurator {
         }
         if (QuestBlueprintTypes.ANY_ENTITY_TYPE_ID.equals(typeHandle)) {
             return createEntityType(name, valueConfigurable, false);
+        }
+        if (QuestBlueprintTypes.ENTITY_TYPE_TAG_ID.equals(typeHandle)) {
+            return createEntityTypeTag(name, valueConfigurable);
+        }
+        if (QuestBlueprintTypes.ITEM_TAG_ID.equals(typeHandle)) {
+            return createItemTag(name, valueConfigurable);
+        }
+        if (QuestBlueprintTypes.BLOCK_TAG_ID.equals(typeHandle)) {
+            return createBlockTag(name, valueConfigurable);
         }
         if (QuestBlueprintTypes.ADVANCEMENT_ID.equals(typeHandle)) {
             return createAdvancement(name, valueConfigurable);
@@ -87,6 +100,40 @@ public final class QuestRegistryIdConfigurator {
         );
     }
 
+    private static Configurator createItemTag(String name, IFieldValueConfigurable valueConfigurable) {
+        return createSearchBoxConfigurator(
+                name,
+                valueConfigurable,
+                DEFAULT_ITEM_TAG_ID,
+                value -> TagKey.create(Registries.ITEM, idOrDefault(value, DEFAULT_ITEM_TAG_ID)),
+                ItemTagSearchBox::getItemTagIdString,
+                ItemTagSearchBox::new
+        );
+    }
+
+    private static Configurator createBlockTag(String name, IFieldValueConfigurable valueConfigurable) {
+        return createSearchBoxConfigurator(
+                name,
+                valueConfigurable,
+                DEFAULT_BLOCK_TAG_ID,
+                value -> TagKey.create(Registries.BLOCK, idOrDefault(value, DEFAULT_BLOCK_TAG_ID)),
+                BlockTagSearchBox::getBlockTagIdString,
+                BlockTagSearchBox::new
+        );
+    }
+
+    private static Configurator createEntityTypeTag(String name, IFieldValueConfigurable valueConfigurable) {
+        String defaultId = ObservationTask.DEFAULT_ENTITY_TYPE_TAG;
+        return createSearchBoxConfigurator(
+                name,
+                valueConfigurable,
+                defaultId,
+                value -> TagKey.create(Registries.ENTITY_TYPE, idOrDefault(value, defaultId)),
+                EntityTypeTagSearchBox::getEntityTypeTagIdString,
+                EntityTypeTagSearchBox::new
+        );
+    }
+
     private static Configurator createStructure(String name, IFieldValueConfigurable valueConfigurable) {
         return createSearchBoxConfigurator(
                 name,
@@ -121,8 +168,8 @@ public final class QuestRegistryIdConfigurator {
                 valueConfigurable,
                 DEFAULT_ADVANCEMENT_ID,
                 value -> idOrDefault(value, DEFAULT_ADVANCEMENT_ID),
-                JsonFileSearchBox::getFileIdString,
-                id -> new DataPackFileSearchBox("advancement", id).searchOnServer()
+                ResourceLocation::toString,
+                AdvancementSearchBox::new
         );
     }
 

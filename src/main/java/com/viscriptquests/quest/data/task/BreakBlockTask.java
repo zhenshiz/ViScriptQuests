@@ -2,6 +2,7 @@ package com.viscriptquests.quest.data.task;
 
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import com.viscriptquests.quest.data.BlockTargetType;
 import com.viscriptquests.quest.data.DisplayIcon;
 import com.viscriptquests.quest.data.QuestValueToken;
 import com.viscriptquests.quest.data.QuestVariableValue;
@@ -24,11 +25,18 @@ public class BreakBlockTask extends ITask {
     @Persisted
     public Block block = Blocks.STONE;
     @Persisted
+    public BlockTargetType blockTargetType = BlockTargetType.BLOCK;
+    @Persisted
+    public String blockTag = "minecraft:logs";
+    @Persisted
     public int breakCount = 1;
     @Persisted
     public final List<QuestValueToken> breakCountExpression = new ArrayList<>();
 
     public boolean matches(BlockState state) {
+        if (blockTargetType == BlockTargetType.TAG) {
+            return TaskTagHelper.matchesBlock(state, blockTag);
+        }
         return state != null && block != null && block != Blocks.AIR && state.is(block);
     }
 
@@ -101,7 +109,10 @@ public class BreakBlockTask extends ITask {
 
     @Override
     public DisplayIcon getDisplayIcon() {
-        if (block != null && block != Blocks.AIR) {
+        if (blockTargetType == BlockTargetType.TAG) {
+            ItemStack stack = TaskTagHelper.blockIcon(blockTag);
+            if (!stack.isEmpty()) return DisplayIcon.item(stack);
+        } else if (block != null && block != Blocks.AIR) {
             ItemStack stack = block.asItem().getDefaultInstance();
             if (!stack.isEmpty()) {
                 return DisplayIcon.item(stack);
@@ -111,6 +122,9 @@ public class BreakBlockTask extends ITask {
     }
 
     private Component blockDisplayName() {
+        if (blockTargetType == BlockTargetType.TAG) {
+            return TaskTagHelper.displayName(blockTag);
+        }
         if (block == null || block == Blocks.AIR) {
             return Component.translatable("viscript_quests.task.block.invalid");
         }

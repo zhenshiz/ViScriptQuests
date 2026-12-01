@@ -13,6 +13,7 @@ import com.viscriptquests.quest.data.runtime.QuestCategoryListData;
 import com.viscriptquests.quest.data.runtime.QuestStatus;
 import com.viscriptquests.quest.data.runtime.TaskStatus;
 import com.viscriptquests.quest.runtime.QuestManager;
+import com.viscriptquests.quest.runtime.QuestObservationService;
 import com.viscriptquests.quest.runtime.QuestTrackingService;
 import com.viscriptquests.util.QuestCategoryFileHelper;
 import com.viscriptquests.util.QuestFileHelper;
@@ -32,6 +33,34 @@ public class C2SPayload {
     public static final String SUBMIT_QUEST_TASK = ViScriptQuests.MOD_ID + ":submit_quest_task";
     public static final String REQUEST_OPEN_QUEST_BOOK = ViScriptQuests.MOD_ID + ":request_open_quest_book";
     public static final String SAVE_QUEST_BOOK_CATEGORY = ViScriptQuests.MOD_ID + ":save_quest_book_category";
+    public static final String CANCEL_OBSERVATION = ViScriptQuests.MOD_ID + ":cancel_observation";
+    public static final String SET_OBSERVATION_PAUSED = ViScriptQuests.MOD_ID + ":set_observation_paused";
+
+    /**
+     * 接收客户端对当前观察尝试的中断通知。
+     *
+     * @param sender 发出通知的玩家连接
+     * @param attemptId 当前 HUD 对应的尝试编号
+     */
+    @RPCPacket(value = CANCEL_OBSERVATION, modId = ViScriptQuests.MOD_ID)
+    public static void cancelObservation(RPCSender sender, int attemptId) {
+        if (!sender.isServer() && sender.asPlayer() != null) {
+            QuestObservationService.cancel(sender.asPlayer(), attemptId);
+        }
+    }
+
+    /**
+     * 接收客户端进入或退出可用准星的视角的通知。
+     *
+     * @param sender 发出通知的玩家连接
+     * @param paused 客户端当前是否暂停观察
+     */
+    @RPCPacket(value = SET_OBSERVATION_PAUSED, modId = ViScriptQuests.MOD_ID)
+    public static void setObservationPaused(RPCSender sender, boolean paused) {
+        if (!sender.isServer() && sender.asPlayer() != null) {
+            QuestObservationService.setPaused(sender.asPlayer(), paused);
+        }
+    }
 
     // 客户端上传项目文件到服务端（.questproj），保存完整图数据供后续编辑
     @RPCPacket(value = UPLOAD_PROJECT_FILE, modId = ViScriptQuests.MOD_ID)
