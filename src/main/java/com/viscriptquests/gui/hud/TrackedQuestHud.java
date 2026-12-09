@@ -1,16 +1,11 @@
 package com.viscriptquests.gui.hud;
 
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.SDFRectTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemSlot;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.viscriptquests.ViScriptQuests;
 import com.viscriptquests.config.ClientConfig;
 import com.viscriptquests.config.QuestHudTheme;
 import com.viscriptquests.quest.data.DisplayIcon;
@@ -19,7 +14,6 @@ import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -28,16 +22,9 @@ import java.util.List;
 
 // 当前追踪小任务 HUD。根元素全屏，面板位置和尺寸全部读取客户端百分比配置。
 public class TrackedQuestHud extends UIElement {
-    private static final ItemStack DEFAULT_ICON = new ItemStack(Items.PAPER);
-    private static final int TEXT_TITLE = 0xFFFFD84B;
-    private static final int TEXT_MAIN = 0xFFFFFFFF;
     private static final int ICON_SIZE = 13;
     private static final int TITLE_HEIGHT = 13;
     private static final int OBJECTIVE_ROW_HEIGHT = 15;
-    private static final float FONT_TITLE = 8.5f;
-    private static final float FONT_BODY = 8.0f;
-    private static final IGuiTexture CHARCOAL_BACKGROUND = SDFRectTexture.of(0xE51B1C1F)
-            .setBorderColor(0xA0787060).setStroke(0.5f).setRadius(1);
 
     private final UIElement panel = new UIElement();
     private final UIElement card = new UIElement();
@@ -45,7 +32,8 @@ public class TrackedQuestHud extends UIElement {
     private final UIElement guideMarkerLayer = new UIElement();
     private final QuestCompletionToastHud completionToastHud = new QuestCompletionToastHud();
     private final List<QuestGuideMarkerElement> guideMarkers = new ArrayList<>();
-    private final Label taskTitle = label(FONT_TITLE, TEXT_TITLE, false);
+    private final Label taskTitle = QuestHudStyle.label(QuestHudStyle.FONT_TITLE,
+            QuestHudStyle.titleColor(QuestHudTheme.MINIMAL), false);
     private final UIElement objectivesColumn = new UIElement();
     private float lastX = Float.NaN;
     private float lastY = Float.NaN;
@@ -70,7 +58,7 @@ public class TrackedQuestHud extends UIElement {
         card.setId("tracked_quest_hud_card");
         card.layout(layout -> layout.widthPercent(100).flexDirection(FlexDirection.COLUMN));
         divider.setAllowHitTest(false);
-        divider.style(style -> style.backgroundTexture(new ColorRectTexture(0xA0927B51)));
+        divider.style(style -> style.backgroundTexture(QuestHudStyle.DIVIDER));
         divider.layout(layout -> layout.widthPercent(100).height(1));
         guideMarkerLayer.setAllowHitTest(false);
         guideMarkerLayer.layout(layout -> {
@@ -153,7 +141,7 @@ public class TrackedQuestHud extends UIElement {
         objectivesColumn.clearAllChildren();
         if (snapshot.task().objectives.isEmpty()) {
             objectivesColumn.addChild(createObjectiveRow(snapshot.task().displayIcon,
-                    snapshot.task().displayTaskHint(), null, TEXT_MAIN, theme));
+                    snapshot.task().displayTaskHint(), null, QuestHudStyle.TEXT_MAIN, theme));
             return;
         }
         for (TaskObjectiveProgress objective : snapshot.task().objectives) {
@@ -169,9 +157,9 @@ public class TrackedQuestHud extends UIElement {
 
     private void applyTheme(QuestHudTheme theme) {
         boolean charcoal = theme == QuestHudTheme.CHARCOAL;
-        card.style(style -> style.backgroundTexture(charcoal ? CHARCOAL_BACKGROUND : IGuiTexture.EMPTY));
+        card.style(style -> style.backgroundTexture(QuestHudStyle.cardBackground(theme)));
         taskTitle.textStyle(style -> style
-                .textColor(charcoal ? 0xFFE5C272 : TEXT_TITLE)
+                .textColor(QuestHudStyle.titleColor(theme))
                 .textWrap(charcoal ? TextWrap.WRAP : TextWrap.HIDE)
                 .adaptiveHeight(charcoal));
         card.layout(layout -> {
@@ -224,16 +212,16 @@ public class TrackedQuestHud extends UIElement {
             layout.gapAll(2);
             if (charcoal) layout.paddingHorizontal(2);
         });
-        if (charcoal) row.style(style -> style.backgroundTexture(new ColorRectTexture(0x49373330)));
+        if (charcoal) row.style(style -> style.backgroundTexture(QuestHudStyle.ROW_BACKGROUND));
 
-        Label text = label(FONT_BODY, textColor, true);
+        Label text = QuestHudStyle.label(QuestHudStyle.FONT_BODY, textColor, true);
         text.setText(hint == null ? Component.empty() : hint);
         text.layout(layout -> {
             layout.width(0);
             layout.flex(1);
         });
 
-        row.addChildren(createHudIcon(icon), text);
+        row.addChildren(QuestHudStyle.icon(icon, Items.PAPER, ICON_SIZE), text);
         if (progress != null) {
             Label count = new Label();
             count.addClass("tracked-quest-hud-progress");
@@ -241,7 +229,7 @@ public class TrackedQuestHud extends UIElement {
             count.setText(progress);
             count.layout(layout -> layout.minWidth(28).height(16));
             count.textStyle(style -> style.fontSize(7.5f)
-                    .textColor(0xFFBCB8AC)
+                    .textColor(QuestHudStyle.TEXT_MUTED)
                     .textShadow(true)
                     .textWrap(TextWrap.HIDE)
                     .adaptiveWidth(true)
@@ -250,39 +238,6 @@ public class TrackedQuestHud extends UIElement {
             row.addChild(count);
         }
         return row;
-    }
-
-    private static UIElement createHudIcon(DisplayIcon icon) {
-        UIElement element;
-        if (icon != null && icon.isTexture() && icon.getTexture() != null && !icon.getTexture().isBlank()) {
-            ResourceLocation location = ResourceLocation.tryParse(icon.getTexture());
-            element = textureIcon(location == null ? ViScriptQuests.id("textures/gui/icon/icon_task.png") : location);
-        } else {
-            ItemStack stack = icon == null ? ItemStack.EMPTY : icon.renderItemStack();
-            element = itemIcon(stack == null || stack.isEmpty() ? DEFAULT_ICON : stack);
-        }
-        element.layout(layout -> {
-            layout.width(ICON_SIZE);
-            layout.height(ICON_SIZE);
-        });
-        return element;
-    }
-
-    private static UIElement textureIcon(ResourceLocation location) {
-        UIElement icon = new UIElement();
-        icon.style(style -> style.backgroundTexture(SpriteTexture.of(location)));
-        return icon;
-    }
-
-    private static ItemSlot itemIcon(ItemStack stack) {
-        ItemSlot slot = new ItemSlot();
-        slot.setItem(stack == null ? ItemStack.EMPTY : stack);
-        slot.style(style -> style.backgroundTexture(IGuiTexture.EMPTY));
-        slot.slotStyle(style -> style
-                .slotOverlay(IGuiTexture.EMPTY)
-                .hoverOverlay(IGuiTexture.EMPTY)
-                .showItemTooltips(false));
-        return slot;
     }
 
     private static String iconKey(DisplayIcon icon) {
@@ -323,22 +278,5 @@ public class TrackedQuestHud extends UIElement {
                     .append(';');
         }
         return key.toString();
-    }
-
-    private static Label label(float fontSize, int color, boolean wrap) {
-        Label label = new Label();
-        label.layout(layout -> layout.widthPercent(100));
-        label.textStyle(style -> {
-            style.fontSize(fontSize)
-                    .textColor(color)
-                    .textShadow(true)
-                    .textAlignHorizontal(Horizontal.LEFT)
-                    .textAlignVertical(Vertical.CENTER)
-                    .textWrap(wrap ? TextWrap.WRAP : TextWrap.HIDE);
-            if (wrap) {
-                style.adaptiveHeight(true);
-            }
-        });
-        return label;
     }
 }
