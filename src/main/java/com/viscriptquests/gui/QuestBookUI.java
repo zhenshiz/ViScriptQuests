@@ -1269,11 +1269,7 @@ public class QuestBookUI extends UIElement {
         textColumn.addChild(meter);
         row.addChild(textColumn);
 
-        if (objective.hasPonderView()) {
-            row.addChild(createPonderButton(quest, task, objectiveIndex, objective));
-        } else if (task.status == TaskStatus.ACTIVE && objective.manualSubmitRequired && objective.isActive()) {
-            row.addChild(createSubmitButton(quest, task, objectiveIndex));
-        }
+        addObjectiveAction(row, quest, task, objectiveIndex, objective);
         return row;
     }
 
@@ -1364,11 +1360,7 @@ public class QuestBookUI extends UIElement {
                 .textWrap(TextWrap.WRAP));
         row.addChild(objectiveText);
 
-        if (objective.hasPonderView()) {
-            row.addChild(createPonderButton(quest, task, objectiveIndex, objective));
-        } else if (task.status == TaskStatus.ACTIVE && objective.manualSubmitRequired && objective.isActive()) {
-            row.addChild(createSubmitButton(quest, task, objectiveIndex));
-        }
+        addObjectiveAction(row, quest, task, objectiveIndex, objective);
         return row;
     }
 
@@ -1428,21 +1420,44 @@ public class QuestBookUI extends UIElement {
         detailPanel.addChild(button);
     }
 
-    private Button createSubmitButton(PlayerQuestState quest, TaskProgress task, int objectiveIndex) {
-        Button button = actionButton(Component.translatable("viscript_quests.quest_book.submit_task_button"));
-        button.style(style -> style.tooltips(
-                Component.translatable("viscript_quests.quest_book.submit_task_button.tooltip")));
-        button.setOnClick(event -> submitObjective(quest, task, objectiveIndex));
+    private void addObjectiveAction(UIElement row, PlayerQuestState quest, TaskProgress task, int objectiveIndex,
+                                    TaskObjectiveProgress objective) {
+        if (objective.hasPonderView()) {
+            row.addChild(createPonderButton(quest, task, objectiveIndex, objective));
+        } else if (task.status == TaskStatus.ACTIVE && objective.manualSubmitRequired && objective.isActive()) {
+            row.addChild(createSubmitButton(quest, task, objectiveIndex, objective));
+        }
+    }
+
+    private Button createSubmitButton(PlayerQuestState quest, TaskProgress task, int objectiveIndex,
+                                      TaskObjectiveProgress objective) {
+        Component customText = richText(objective.submitButtonText);
+        boolean custom = hasTooltipText(customText);
+        Button button = objectiveButton(
+                custom ? customText : Component.translatable("viscript_quests.quest_book.submit_task_button"),
+                custom ? customText : Component.translatable("viscript_quests.quest_book.submit_task_button.tooltip"));
+        button.setId("quest_objective_submit_" + objectiveIndex);
+        button.setOnClick(event -> submitObjective(quest, task, objectiveIndex, objective));
         return button;
     }
 
     private Button createPonderButton(PlayerQuestState quest, TaskProgress task, int objectiveIndex,
                                       TaskObjectiveProgress objective) {
-        Button button = actionButton(Component.translatable("viscript_quests.quest_book.view_ponder_button"));
-        button.style(style -> style.tooltips(Component.translatable(
-                "viscript_quests.quest_book.view_ponder_button.tooltip",
-                objective.ponderComponentId == null ? "" : objective.ponderComponentId)));
+        Button button = objectiveButton(
+                Component.translatable("viscript_quests.quest_book.view_ponder_button"),
+                Component.translatable("viscript_quests.quest_book.view_ponder_button.tooltip",
+                        objective.ponderComponentId == null ? "" : objective.ponderComponentId));
         button.setOnClick(event -> viewPonderObjective(quest, task, objectiveIndex, objective));
+        return button;
+    }
+
+    private Button objectiveButton(Component text, Component tooltip) {
+        Button button = actionButton(text);
+        button.layout(layout -> layout.maxWidth(82));
+        button.text.layout(layout -> layout.minWidth(0));
+        button.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL));
+        button.text.setOverflowVisible(false);
+        button.style(style -> style.tooltips(tooltip));
         return button;
     }
 
@@ -1617,11 +1632,13 @@ public class QuestBookUI extends UIElement {
         reloadDetail();
     }
 
-    private void submitObjective(PlayerQuestState quest, TaskProgress task, int objectiveIndex) {
+    private void submitObjective(PlayerQuestState quest, TaskProgress task, int objectiveIndex,
+                                 TaskObjectiveProgress objective) {
         CompoundTag tag = new CompoundTag();
         tag.putString("questId", quest.questId);
         tag.putString("stepId", task.stepId);
         tag.putInt("objectiveIndex", objectiveIndex);
+        if (objective.objectiveId != null) tag.putString("objectiveId", objective.objectiveId);
         RPCPacketDistributor.rpcToServer(C2SPayload.SUBMIT_QUEST_TASK, tag);
     }
 
@@ -1631,7 +1648,7 @@ public class QuestBookUI extends UIElement {
             return;
         }
         if (task.status == TaskStatus.ACTIVE && objective.isActive() && !objective.isFailureCondition()) {
-            submitObjective(quest, task, objectiveIndex);
+            submitObjective(quest, task, objectiveIndex, objective);
         }
     }
 

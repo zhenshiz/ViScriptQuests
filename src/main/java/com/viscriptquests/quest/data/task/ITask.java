@@ -79,6 +79,15 @@ public abstract class ITask implements ILDLRegister<ITask, Supplier<ITask>>, IPe
         return true;
     }
 
+    /**
+     * 获取任务书中手动提交按钮的自定义文字。
+     *
+     * @return 按钮文字。空组件表示使用通用提交按钮。
+     */
+    public Component getSubmitButtonText() {
+        return Component.empty();
+    }
+
     // 返回任务提示文本，用于 UI 展示（如"需要收集 1 个 合成台"）
     public final Component getTaskHint() {
         return getTaskHint(null, null);

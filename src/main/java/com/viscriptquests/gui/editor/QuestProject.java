@@ -4,21 +4,14 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.Resources;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
-import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.ContextualMenuHelpers;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.GraphElementModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.IMovable;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.viscript_lib.gui.editor.IRuntimeFileProject;
 import com.viscript_lib.gui.editor.ProjectFileProjectType;
 import com.viscriptquests.gui.blueprint.compiler.QuestBlueprintCompiler;
 import com.viscriptquests.gui.blueprint.QuestBlueprintExamples;
 import com.viscriptquests.gui.blueprint.QuestBlueprintGraph;
-import com.viscriptquests.gui.blueprint.QuestBlueprintGraphModel;
 import com.viscriptquests.gui.blueprint.QuestBlueprintNodeLibrary;
 import com.viscriptquests.quest.data.QuestFile;
 import com.viscriptquests.util.QuestFileHelper;
@@ -28,7 +21,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
 
 import java.util.function.Supplier;
 
@@ -44,11 +36,7 @@ public class QuestProject implements IRuntimeFileProject {
     private transient Supplier<CompoundTag> graphSnapshotSupplier;
     @Nullable
     private transient QuestBlueprintGraph deserializedGraph;
-    @Nullable
-    private transient CopiedElements clipboard;
     private boolean aiPreviewing;
-
-    private record CopiedElements(GraphModel.CopyPasteData data, @Nullable Vector2f anchor, boolean subQuestContent) {}
 
     /** 保存可恢复的图对象及其视图，保留 AI 操作之前的节点历史引用。 */
     public static final class AiState {
@@ -175,7 +163,6 @@ public class QuestProject implements IRuntimeFileProject {
         graphEditorView = null;
         graphSnapshotSupplier = null;
         deserializedGraph = null;
-        clipboard = null;
     }
 
     public QuestFile compileQuestFile() {
@@ -202,7 +189,7 @@ public class QuestProject implements IRuntimeFileProject {
         return graph;
     }
 
-    private final class QuestGraphView extends GraphView {
+    private static final class QuestGraphView extends GraphView {
         @Override
         public GraphView setReadOnly(boolean readOnly) {
             boolean changed = isReadOnly() != readOnly;
@@ -216,67 +203,6 @@ public class QuestProject implements IRuntimeFileProject {
             // AI 预览切换会重新挂接已有视图；同一图保留原画布和手动编辑历史。
             if (graph != null && getGraph() == graph) return this;
             return super.loadGraph(graph);
-        }
-
-        @Override
-        public void copySelectedElements() {
-            var graph = getGraph();
-            if (graph == null || !(graph.graphModel instanceof QuestBlueprintGraphModel model)) return;
-            var elements = getSelected().stream()
-                    .filter(GraphElementModel.class::isInstance)
-                    .map(GraphElementModel.class::cast)
-                    .filter(GraphElementModel::isCopiable)
-                    .toList();
-            if (elements.isEmpty()) return;
-
-            Vector2f anchor = null;
-            for (var element : elements) {
-                if (element instanceof IMovable movable) {
-                    if (anchor == null) anchor = new Vector2f(movable.getPosition());
-                    else anchor.min(movable.getPosition());
-                }
-            }
-            clipboard = new CopiedElements(model.copyElements(elements, Platform.getFrozenRegistry()),
-                    anchor, model.isSubQuestContentGraph());
-        }
-
-        @Override
-        public void pasteElements() {
-            var ui = getModularUI();
-            pasteElementsAt(ui == null ? null : pastePosition(ui.getLastMouseX(), ui.getLastMouseY()));
-        }
-
-        @Override
-        public void pasteElementsAt(@Nullable Vector2f position) {
-            var copied = pasteableClipboard();
-            if (copied == null) return;
-            var offset = position != null && copied.anchor() != null
-                    ? new Vector2f(position).sub(copied.anchor())
-                    : new Vector2f(50, 50);
-            dispatchCommand(new GraphCommands.PasteElementsCommand(copied.data(), offset));
-        }
-
-        @Override
-        protected TreeBuilder.Menu createMenu(float mouseX, float mouseY) {
-            var menu = super.createMenu(mouseX, mouseY);
-            if (pasteableClipboard() != null) {
-                var position = pastePosition(mouseX, mouseY);
-                menu.leaf(ContextualMenuHelpers.PASTE_ITEM.getName(), () -> pasteElementsAt(position));
-            }
-            return menu;
-        }
-
-        private Vector2f pastePosition(float mouseX, float mouseY) {
-            return snapPosition(getContentViewContainer().worldToLocalLayoutOffset(new Vector2f(mouseX, mouseY)));
-        }
-
-        private @Nullable CopiedElements pasteableClipboard() {
-            var graph = getGraph();
-            // 主图和小任务子图支持的节点类型不同。
-            if (isReadOnly() || clipboard == null || graph == null
-                    || !(graph.graphModel instanceof QuestBlueprintGraphModel model)
-                    || clipboard.subQuestContent() != model.isSubQuestContentGraph()) return null;
-            return clipboard;
         }
     }
 

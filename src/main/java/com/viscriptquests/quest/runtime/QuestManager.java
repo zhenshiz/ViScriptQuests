@@ -168,18 +168,18 @@ public class QuestManager {
     }
 
     /**
-     * 尝试提交指定小任务下所有当前可提交的目标。
+     * 尝试通过测试指令提交指定小任务中已激活的目标。
      *
-     * <p>该入口主要给指令和调试使用。目标可以先分批提交；只有小任务下所有目标完成后，
-     * 才会发放奖励、推进流程节点，并刷新玩家追踪状态。
+     * <p>点击确认目标须由玩家在任务书中点选。物品和货币目标支持分批提交。
      *
-     * @param player 服务端玩家，提交目标的玩家
-     * @param questId 任务标识，允许传入未规范化的任务文件标识
-     * @param stepId 小任务标识，对应任务文件中的子任务节点标识
-     * @return 是否成功提交了至少一个目标，或是否因此完成该小任务
+     * @param player 执行目标检查的服务端玩家
+     * @param questId 任务标识
+     * @param stepId 要测试的小任务标识
+     * @return 是否更新了进度或结算了小任务
      */
     public static boolean submit(ServerPlayer player, String questId, String stepId) {
-        return QuestSubmissionService.submit(player, QuestFileHelper.normalizeQuestId(questId), stepId, false);
+        return QuestSubmissionService.checkStepObjectives(player, QuestFileHelper.normalizeQuestId(questId),
+                stepId, false);
     }
 
     /**
@@ -203,29 +203,26 @@ public class QuestManager {
     }
 
     /**
-     * 手动提交指定小任务下的单个目标。
+     * 提交任务书中指定的目标，并校验目标仍处于客户端看到的位置。
      *
-     * @param player 服务端玩家，提交目标的玩家
-     * @param questId 任务标识，允许传入未规范化的任务文件标识
-     * @param stepId 小任务标识，对应任务文件中的子任务节点标识
-     * @param objectiveIndex 目标在该小任务目标列表中的索引
+     * @param player 服务端玩家
+     * @param questId 任务标识
+     * @param stepId 小任务标识
+     * @param objectiveIndex 任务书显示的目标索引
+     * @param expectedObjectiveId 任务书显示的目标标识。空字符串表示按索引定位。
      * @return 是否成功提交该目标
      */
-    public static boolean submitObjective(ServerPlayer player, String questId, String stepId, int objectiveIndex) {
+    public static boolean submitObjective(ServerPlayer player, String questId, String stepId, int objectiveIndex,
+                                          String expectedObjectiveId) {
         return QuestSubmissionService.submitObjective(player,
-                QuestFileHelper.normalizeQuestId(questId),
-                stepId,
-                objectiveIndex);
+                QuestFileHelper.normalizeQuestId(questId), stepId, objectiveIndex, expectedObjectiveId);
     }
 
     /**
-     * 自动提交玩家当前追踪的小任务。
-     *
-     * <p>该方法主要供服务端 tick 检查调用。只有玩家当前存在追踪任务和追踪小任务时才会继续提交；
-     * 提交流程会要求对应目标中至少存在自动提交目标。无可提交目标时返回 {@code false}。
+     * 检查玩家当前追踪的小任务中的自动目标和失败条件。
      *
      * @param player 服务端玩家，要检查该玩家当前追踪的小任务
-     * @return 是否成功自动提交当前追踪的小任务
+     * @return 是否更新了进度或结算了小任务
      */
     public static boolean submitTracked(ServerPlayer player) {
         QuestSavedData savedData = QuestSavedData.get(player.getServer());
@@ -233,10 +230,9 @@ public class QuestManager {
         if (playerData.trackedQuestId.isBlank() || playerData.trackedStepId.isBlank()) {
             return false;
         }
-        return QuestSubmissionService.submit(player,
+        return QuestSubmissionService.checkStepObjectives(player,
                 QuestFileHelper.normalizeQuestId(playerData.trackedQuestId),
-                playerData.trackedStepId,
-                true);
+                playerData.trackedStepId, true);
     }
 
     /**
@@ -291,14 +287,11 @@ public class QuestManager {
     }
 
     /**
-     * 获取玩家在指定任务中当前追踪且可提交的小任务标识。
-     *
-     * <p>该查询用于 {@code submit} 指令补全，只返回玩家当前明确追踪、任务和小任务都处于
-     * 激活状态的步骤 UUID。尚未解锁、未被追踪或已经结束的小任务不会出现在补全列表中。
+     * 获取玩家在指定任务中当前追踪的激活小任务标识。
      *
      * @param player 服务端玩家，要读取该玩家的追踪状态
      * @param questId 任务标识，允许传入未规范化的任务文件标识
-     * @return 当前可提交的追踪小任务标识列表；没有匹配项时返回空列表
+     * @return 包含追踪小任务标识的列表，无匹配项时返回空列表
      */
     public static List<String> getTrackedStepIds(ServerPlayer player, String questId) {
         String normalizedQuestId = QuestFileHelper.normalizeQuestId(questId);

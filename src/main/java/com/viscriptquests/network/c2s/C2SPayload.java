@@ -18,6 +18,7 @@ import com.viscriptquests.util.QuestCategoryFileHelper;
 import com.viscriptquests.util.QuestFileHelper;
 import com.viscriptquests.quest.data.QuestSavedData;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -180,9 +181,9 @@ public class C2SPayload {
         if (player == null) return;
         String questId = data.getString("questId");
         String stepId = data.getString("stepId");
-        int objectiveIndex = data.getInt("objectiveIndex");
-        if (!questId.isBlank() && !stepId.isBlank()) {
-            QuestManager.submitObjective(player, questId, stepId, objectiveIndex);
+        if (!questId.isBlank() && !stepId.isBlank() && data.contains("objectiveIndex", Tag.TAG_INT)) {
+            QuestManager.submitObjective(player, questId, stepId, data.getInt("objectiveIndex"),
+                    data.getString("objectiveId"));
         }
         QuestManager.refreshQuestBookDisplayData(player);
         QuestTrackingService.refresh(player);

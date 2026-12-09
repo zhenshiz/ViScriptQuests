@@ -1,5 +1,6 @@
 package com.viscriptquests.gui.blueprint;
 
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.GraphElementModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
@@ -23,6 +24,7 @@ import com.viscriptquests.gui.blueprint.node.flow.SubQuestStartNode;
 import com.viscriptquests.gui.blueprint.node.flow.SubQuestNode;
 import com.viscriptquests.gui.blueprint.node.math.MathOperationNode;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
@@ -31,9 +33,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 // 自定义图模型，支持数值类型之间的隐式连线转换（INT ↔ FLOAT）
 public class QuestBlueprintGraphModel extends CustomGraphModelImpl {
+    private static final String SUB_QUEST_NODE_TYPE = "quest_sub_quest";
     private boolean subQuestContentGraph;
 
     public QuestBlueprintGraphModel(QuestBlueprintGraph graph) {
@@ -126,28 +130,42 @@ public class QuestBlueprintGraphModel extends CustomGraphModelImpl {
 
     @Override
     public CopyPasteData copyElements(List<? extends GraphElementModel> elements, HolderLookup.Provider provider) {
-        CopyPasteData data = super.copyElements(elements, provider);
-        var selectedNodes = elements.stream()
-                .filter(element -> element instanceof AbstractNodeModel)
-                .map(element -> (AbstractNodeModel) element)
-                .toList();
-        if (selectedNodes.isEmpty() || !data.tag().contains("nodes")) {
-            return data;
-        }
-
-        var nodeTags = data.tag().getList("nodes", Tag.TAG_COMPOUND);
-        int count = Math.min(selectedNodes.size(), nodeTags.size());
-        for (int i = 0; i < count; i++) {
-            if (!(selectedNodes.get(i) instanceof QuestSubQuestNodeModel subQuestNode)) {
-                continue;
+        var data = super.copyElements(elements, provider);
+        // LDLib2 只会打包原生 SubgraphNodeModel 的子图，小任务需要附上自己持有的子图。
+        for (var element : data.tag().getList("nodes", Tag.TAG_COMPOUND)) {
+            var nodeTag = (CompoundTag) element;
+            if (SUB_QUEST_NODE_TYPE.equals(nodeTag.getString("_type"))
+                    && getModel(UUID.fromString(nodeTag.getString("uid"))) instanceof QuestSubQuestNodeModel node) {
+                var subgraph = node.getSubgraphModel();
+                if (subgraph != null) QuestSubQuestNodeModel.putCopiedSubgraph(nodeTag, subgraph.serializeNBT(provider));
             }
-            var subgraph = subQuestNode.getSubgraphModel();
-            if (subgraph == null) {
-                continue;
-            }
-            QuestSubQuestNodeModel.putCopiedSubgraph(nodeTags.getCompound(i), subgraph.serializeNBT(provider));
         }
         return data;
+    }
+
+    @Override
+    public boolean canPaste(CopyPasteData data) {
+        return super.canPaste(pasteDataForCurrentGraph(data));
+    }
+
+    @Override
+    public PasteResult pasteElementsWithMap(CopyPasteData data, Vector2f positionOffset,
+                                           Predicate<IResourcePath> acceptsExternalPath) {
+        return super.pasteElementsWithMap(pasteDataForCurrentGraph(data), positionOffset, acceptsExternalPath);
+    }
+
+    private CopyPasteData pasteDataForCurrentGraph(CopyPasteData data) {
+        if (!isSubQuestContentGraph()) return data;
+
+        CompoundTag copy = null;
+        var nodes = data.tag().getList("nodes", Tag.TAG_COMPOUND);
+        for (int i = 0; i < nodes.size(); i++) {
+            if (!SUB_QUEST_NODE_TYPE.equals(nodes.getCompound(i).getString("_type"))) continue;
+            if (copy == null) copy = data.tag().copy();
+            // 子图不能嵌套小任务。交给 LDLib2 的普通节点类型检查跳过该条目并提示。
+            copy.getList("nodes", Tag.TAG_COMPOUND).getCompound(i).putString("_type", "custom");
+        }
+        return copy == null ? data : new CopyPasteData(copy, data.provider());
     }
 
     @Override
@@ -168,7 +186,7 @@ public class QuestBlueprintGraphModel extends CustomGraphModelImpl {
     protected String getNodeDiscriminator(AbstractNodeModel node) {
         if (node instanceof QuestSubQuestNodeModel
                 || node instanceof CustomNodeModelImpl custom && custom.getNode() instanceof SubQuestNode) {
-            return "quest_sub_quest";
+            return SUB_QUEST_NODE_TYPE;
         }
         if (node instanceof QuestMathOperationNodeModel
                 || node instanceof CustomNodeModelImpl custom && custom.getNode() instanceof MathOperationNode) {
@@ -182,7 +200,7 @@ public class QuestBlueprintGraphModel extends CustomGraphModelImpl {
         if ("custom".equals(type)) {
             return new QuestBlueprintNodeModel();
         }
-        if ("quest_sub_quest".equals(type)) {
+        if (SUB_QUEST_NODE_TYPE.equals(type)) {
             return new QuestSubQuestNodeModel();
         }
         if ("quest_math_operation".equals(type)) {

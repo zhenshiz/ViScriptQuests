@@ -30,6 +30,8 @@ public class TaskObjectiveProgress implements IPersistedSerializable {
     @Persisted
     public boolean manualSubmitRequired = false;
     @Persisted
+    public Component submitButtonText = Component.empty();
+    @Persisted
     public ObjectiveStatus status = ObjectiveStatus.ACTIVE;
     @Persisted
     public QuestGuideMarker guideMarker = new QuestGuideMarker();
@@ -72,6 +74,7 @@ public class TaskObjectiveProgress implements IPersistedSerializable {
         progress.recipeLookupItem = lookupItem == null || lookupItem.isEmpty()
                 ? ItemStack.EMPTY : lookupItem.copyWithCount(1);
         progress.manualSubmitRequired = !progress.isFailureCondition() && !task.allowsAutoSubmit();
+        progress.submitButtonText = task.getSubmitButtonText();
         progress.requiredAmount = Math.max(1, task.getRequiredAmount(questVariables, player));
         String ponderComponentId = task.getPonderComponentId();
         progress.ponderComponentId = ponderComponentId == null ? "" : ponderComponentId.trim();

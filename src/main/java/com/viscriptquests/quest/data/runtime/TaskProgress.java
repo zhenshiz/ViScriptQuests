@@ -127,6 +127,7 @@ public class TaskProgress implements IPersistedSerializable {
             current.showInObjectiveList = refreshedObjective.showInObjectiveList;
             current.requiredAmount = refreshedObjective.requiredAmount;
             current.manualSubmitRequired = refreshedObjective.manualSubmitRequired;
+            current.submitButtonText = refreshedObjective.submitButtonText;
             current.guideMarker = refreshedObjective.guideMarker;
             current.progressTextOverride = refreshedObjective.progressTextOverride == null
                     ? ""

@@ -53,6 +53,7 @@ final class QuestObjectiveProgressService {
             current.showInObjectiveList = fresh.showInObjectiveList;
             current.requiredAmount = fresh.requiredAmount;
             current.manualSubmitRequired = fresh.manualSubmitRequired;
+            current.submitButtonText = fresh.submitButtonText;
             current.guideMarker = fresh.guideMarker;
             current.progressTextOverride = fresh.progressTextOverride == null ? "" : fresh.progressTextOverride;
             current.ponderComponentId = fresh.ponderComponentId == null ? "" : fresh.ponderComponentId;

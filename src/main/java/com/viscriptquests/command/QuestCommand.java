@@ -131,7 +131,7 @@ public class QuestCommand implements ICommand {
                 .then(Commands.literal("submit")
                         .then(Commands.argument("target", EntityArgument.players())
                                 .then(Commands.argument("quest", StringArgumentType.string())
-                                        .suggests(QUEST_SUGGESTIONS)
+                                        .suggests(QUOTED_QUEST_SUGGESTIONS)
                                         .then(Commands.argument("step", StringArgumentType.string())
                                                 .suggests(STEP_SUGGESTIONS)
                                                 .executes(this::submit)))))
@@ -287,7 +287,7 @@ public class QuestCommand implements ICommand {
         return applyToPlayers(context, players,
                 player -> QuestManager.submit(player, questId, stepId),
                 player -> player.createCommandSourceStack().sendSuccess(
-                        () -> Component.translatable("viscript_quests.quest.objective_completed", stepId, questId), true),
+                        () -> Component.translatable("commands.viscript_quests.quest.submit.player", stepId, questId), true),
                 player -> submitPrecheckFailure(player, questId, stepId),
                 player -> Component.translatable("commands.viscript_quests.quest.submit.not_ready", stepId),
                 player -> Component.translatable(

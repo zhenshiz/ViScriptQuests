@@ -13,6 +13,7 @@ import com.viscriptquests.quest.data.runtime.TaskProgress;
 import com.viscriptquests.quest.data.runtime.TaskStatus;
 import com.viscriptquests.quest.data.task.AdvancementTask;
 import com.viscriptquests.quest.data.task.BreakBlockTask;
+import com.viscriptquests.quest.data.task.ConfirmTask;
 import com.viscriptquests.quest.data.task.CountdownTask;
 import com.viscriptquests.quest.data.task.CustomTriggerTask;
 import com.viscriptquests.quest.data.task.EatFoodTask;
@@ -50,18 +51,15 @@ public class QuestSubmissionService {
     }
 
     /**
-     * 尝试提交玩家指定小任务中当前可提交的目标。
-     *
-     * <p>自动 tick 只处理允许自动提交的目标；手动命令会额外尝试提交手动目标。
-     * 小任务只有在当前目标路径中的必做目标都完成后才会真正完成。
+     * 检查指定小任务中已激活的目标，并在满足条件时推进流程。
      *
      * @param player 服务端玩家，提交目标的玩家
      * @param questId 任务标识，必须已经是运行时使用的规范化标识
      * @param stepId 小任务标识，对应任务文件中的小任务节点
-     * @param automatic 是否来自自动提交逻辑
-     * @return 是否有目标提交成功，或是否因此完成了该小任务
+     * @param automatic 自动检查时为 <code>true</code>，管理员执行提交指令时为 <code>false</code>
+     * @return 是否更新了进度或结算了小任务
      */
-    public static boolean submit(ServerPlayer player, String questId, String stepId, boolean automatic) {
+    static boolean checkStepObjectives(ServerPlayer player, String questId, String stepId, boolean automatic) {
         QuestSavedData savedData = QuestSavedData.get(player.getServer());
         QuestPlayerData playerData = savedData.getPlayer(player.getUUID());
         var state = playerData.findQuest(questId);
@@ -83,16 +81,7 @@ public class QuestSubmissionService {
 
         var questState = state.get();
         var progress = questState.findStepProgress(stepId);
-        // 玩家任务状态里没有这个小任务，说明 stepId 不属于当前任务或存档状态异常。
-        if (progress.isEmpty()) {
-            return false;
-        }
-        // 已完成的小任务不能重复提交，避免重复发奖励和重复推进流程。
-        if (progress.get().status == TaskStatus.COMPLETED) {
-            return false;
-        }
-        // 只有当前被流程解锁的小任务可以提交；锁定、跳过等状态都不应该响应提交。
-        if (progress.get().status != TaskStatus.ACTIVE) {
+        if (progress.isEmpty() || progress.get().status != TaskStatus.ACTIVE) {
             return false;
         }
 
@@ -123,11 +112,10 @@ public class QuestSubmissionService {
                 continue;
             }
             ITask task = tasks.get(i);
-            boolean submitted = objective.isFailureCondition()
+            boolean submitted = objective.isFailureCondition() || task.allowsAutoSubmit()
                     ? task.autoCompleteObjective(player, objective, questState.questVariables)
-                    : (task.allowsAutoSubmit()
-                    ? task.autoCompleteObjective(player, objective, questState.questVariables)
-                    : !automatic && task.submitObjective(player, objective, questState.questVariables));
+                    : !automatic && !(task instanceof ConfirmTask)
+                            && task.submitObjective(player, objective, questState.questVariables);
             boolean objectiveChanged = snapshot.differsFrom(objective);
             if (submitted || objectiveChanged) {
                 changed = true;
@@ -150,7 +138,8 @@ public class QuestSubmissionService {
         return completeStepIfReady(player, savedData, playerData, questState, questFile, progress.get(), stepId);
     }
 
-    public static boolean submitObjective(ServerPlayer player, String questId, String stepId, int objectiveIndex) {
+    static boolean submitObjective(ServerPlayer player, String questId, String stepId, int objectiveIndex,
+                                   String expectedObjectiveId) {
         QuestSavedData savedData = QuestSavedData.get(player.getServer());
         QuestPlayerData playerData = savedData.getPlayer(player.getUUID());
         var state = playerData.findQuest(questId);
@@ -172,15 +161,17 @@ public class QuestSubmissionService {
             return false;
         }
         List<ITask> tasks = questFile.findTasksForStep(stepId);
+        if (objectiveIndex < 0 || objectiveIndex >= tasks.size()
+                || (!expectedObjectiveId.isEmpty() && !expectedObjectiveId.equals(tasks.get(objectiveIndex).objectiveId))) {
+            return false;
+        }
         List<ObjectiveSnapshot> objectiveSnapshots = snapshotObjectives(progress.get());
         if (!QuestObjectiveProgressService.syncObjectiveShape(tasks, progress.get(), player, questState.questVariables)
-                || objectiveIndex < 0
-                || objectiveIndex >= tasks.size()
                 || objectiveIndex >= progress.get().objectives.size()) {
             return false;
         }
         TaskObjectiveProgress objective = progress.get().objectives.get(objectiveIndex);
-        if (!objective.isActive() || objective.isFailureCondition()) {
+        if (!objective.isActive() || !objective.manualSubmitRequired || !objective.showInObjectiveList) {
             return false;
         }
         ObjectiveSnapshot snapshot = objectiveSnapshot(objectiveSnapshots, objectiveIndex, objective);
@@ -225,7 +216,7 @@ public class QuestSubmissionService {
                         || !QuestObjectiveProgressService.stepContainsTaskType(questFile, progress.stepId, taskType)) {
                     continue;
                 }
-                if (submit(player, questState.questId, progress.stepId, true)) {
+                if (checkStepObjectives(player, questState.questId, progress.stepId, true)) {
                     changed = true;
                 }
             }
