@@ -61,7 +61,8 @@ public final class QuestBlueprintCompiler {
                             stepId,
                             context.getString(custom, "title"),
                             context.getString(custom, "subtitle"),
-                            context.getStringArray(custom, "description")
+                            context.getStringArray(custom, "description"),
+                            context.getString(custom, SubQuestNode.DARK_BANNER).trim()
                     ));
                     collectSubQuestContent(context, custom, stepId, taskNodes, rewardNodes, rewardPlaceholders,
                             objectiveActions, initialObjectiveIds);
@@ -413,6 +414,7 @@ public final class QuestBlueprintCompiler {
         step.title = subInfo.title;
         step.subtitle = subInfo.subtitle;
         step.description = subInfo.description.clone();
+        step.darkBanner = subInfo.darkBanner;
         questFile.steps.add(step);
     }
 
@@ -571,6 +573,6 @@ public final class QuestBlueprintCompiler {
         return variableBindings.defaultOverrideFor(declaration);
     }
 
-    private record SubQuestInfo(String stepId, String title, String subtitle, String[] description) {
+    private record SubQuestInfo(String stepId, String title, String subtitle, String[] description, String darkBanner) {
     }
 }

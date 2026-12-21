@@ -33,16 +33,6 @@ public final class ViScriptQuestsServerUtil {
         return QuestManager.complete(player, questId);
     }
 
-    @Info("提交小任务中当前所有满足条件的目标。")
-    public static boolean submit(ServerPlayer player, String questId, String stepId) {
-        return QuestManager.submit(player, questId, stepId);
-    }
-
-    @Info("按从 0 开始的目标索引提交小任务中的一个目标。")
-    public static boolean submitObjective(ServerPlayer player, String questId, String stepId, int objectiveIndex) {
-        return QuestManager.submitObjective(player, questId, stepId, objectiveIndex);
-    }
-
     @Info("完成所有匹配触发 ID 的活跃自定义触发目标。")
     public static boolean triggerCustom(ServerPlayer player, String triggerId) {
         return QuestManager.triggerCustom(player, triggerId);

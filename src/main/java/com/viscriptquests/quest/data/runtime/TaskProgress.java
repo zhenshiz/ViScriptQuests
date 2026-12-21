@@ -21,6 +21,9 @@ public class TaskProgress implements IPersistedSerializable {
     public String subtitle = "";
     @Persisted
     public String[] description = new String[0];
+    /** 两套任务书共用的可选题图。保留旧字段名以兼容已有进度。 */
+    @Persisted
+    public String darkBanner = "";
     @Persisted
     public Component taskHint = Component.empty();
     @Persisted
@@ -50,6 +53,7 @@ public class TaskProgress implements IPersistedSerializable {
             progress.title = step.title;
             progress.subtitle = step.subtitle;
             progress.description = step.description.clone();
+            progress.darkBanner = step.darkBanner;
         }
         TaskObjectiveProgress objective = TaskObjectiveProgress.fromTask(task, player, questVariables);
         progress.objectives.add(objective);
@@ -72,6 +76,7 @@ public class TaskProgress implements IPersistedSerializable {
             progress.title = step.title;
             progress.subtitle = step.subtitle;
             progress.description = step.description.clone();
+            progress.darkBanner = step.darkBanner;
         }
         if (tasks == null || tasks.isEmpty()) {
             progress.status = TaskStatus.ACTIVE;
@@ -102,6 +107,7 @@ public class TaskProgress implements IPersistedSerializable {
         net.minecraft.server.level.ServerPlayer refreshPlayer = status == TaskStatus.ACTIVE ? player : null;
         TaskProgress refreshed = fromTasks(stepId, tasks, questFile.findStep(stepId).orElse(null), refreshPlayer,
                 questVariables);
+        darkBanner = refreshed.darkBanner;
         for (int i = 0; i < refreshed.objectives.size(); i++) {
             TaskObjectiveProgress refreshedObjective = refreshed.objectives.get(i);
             if (i >= objectives.size()) {
@@ -123,6 +129,7 @@ public class TaskProgress implements IPersistedSerializable {
             current.showInObjectiveList = refreshedObjective.showInObjectiveList;
             current.requiredAmount = refreshedObjective.requiredAmount;
             current.manualSubmitRequired = refreshedObjective.manualSubmitRequired;
+            current.submitButtonText = refreshedObjective.submitButtonText;
             current.guideMarker = refreshedObjective.guideMarker;
             current.progressTextOverride = refreshedObjective.progressTextOverride == null
                     ? ""
