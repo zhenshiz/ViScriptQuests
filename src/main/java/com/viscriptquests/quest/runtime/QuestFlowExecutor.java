@@ -201,6 +201,7 @@ public class QuestFlowExecutor {
                 progress.title = refreshed.title;
                 progress.subtitle = refreshed.subtitle;
                 progress.description = refreshed.description.clone();
+                progress.darkBanner = refreshed.darkBanner;
                 progress.taskHint = refreshed.taskHint;
                 progress.manualSubmitRequired = refreshed.manualSubmitRequired;
                 progress.displayIcon = refreshed.displayIcon;

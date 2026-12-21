@@ -3,8 +3,15 @@ package com.viscriptquests.gui.theme;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.SDFRectTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
+import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
+import com.viscriptquests.ViScriptQuests;
 import com.viscriptquests.config.ClientConfig;
 import com.viscriptquests.config.QuestUiTheme;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
+import net.minecraft.client.renderer.texture.SimpleTexture;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * 任务书界面的客户端视觉主题。
@@ -73,28 +80,62 @@ public record QuestTheme(
     }
 
     private static QuestTheme glassDark() {
-        int border = 0x70D6E5F2;
         return new QuestTheme(
                 QuestUiTheme.GLASS_DARK,
+                0xFFF2E9D7,
+                0xFFDED6C9,
+                0xFFBBB4A9,
+                0xFFE8BD73,
+                0xFFFF9385,
+                0x990D0C0D,
+                rounded(0xF81B1B1C, 0xFF89704A, 0.8f, 1),
+                new ColorRectTexture(0xFF232122),
+                new ColorRectTexture(0xBA161618),
+                new ColorRectTexture(0x633B3834),
+                new ColorRectTexture(0x7859432C),
+                rounded(0xFF2B2927, 0xFF584D3E, 0.5f, 0),
+                rounded(0x252F2A21, 0xFF897457, 0.6f, 0),
+                rounded(0xFF483828, 0xFFCA9F62, 0.6f, 0),
+                rounded(0xFF362B22, 0xFFCFAC74, 0.6f, 0),
+                rounded(0xE51B1C1F, 0xA0787060, 0.5f, 1),
                 0xFFF1F1F1,
-                0xFFD0D8DF,
-                0xFF9DAAB5,
-                0xFFE4BE68,
-                0xFFFF8E8E,
-                0x56000000,
-                new ColorRectTexture(0xB01B2431),
-                rounded(0x502C3746, 0x407B8996, 0.5f, 0),
-                rounded(0x50111922, 0x307B8996, 0.5f, 1),
-                rounded(0x60323D4C, 0x407B8996, 0.5f, 0),
-                rounded(0x90425162, 0xA0E4BE68, 0.5f, 0),
-                rounded(0x6E17212B, border, 1, 4),
-                rounded(0xA83B4652, border, 1, 3),
-                rounded(0xC0506270, 0x90EAF7FF, 1, 3),
-                rounded(0xB02A333E, border, 1, 3),
-                rounded(0xA0202934, border, 1, 4),
-                0xFFF1F1F1,
-                0xFFE4BE68
+                0xFFE5C272
         );
+    }
+
+    public static final int SUCCESS = 0xFFA1D5A3;
+    public static final int BANNER_BASE = 0xFF282526;
+    public static final int HEADING = 0xFFFFE7B9;
+    public static final int BUTTON_INK = 0xFF302115;
+
+    /** 两种主题读取同一资源，书本主题的着色版本使用独立的纹理缓存键。 */
+    public IGuiTexture taskBanner(String path) {
+        if (path == null || path.isBlank()) return IGuiTexture.EMPTY;
+        ResourceLocation source = ResourceLocation.tryParse(path.trim());
+        var client = Minecraft.getInstance();
+        if (source == null || !source.getPath().endsWith(".png")
+                || client.getResourceManager().getResource(source).isEmpty()) return IGuiTexture.EMPTY;
+        var id = isClassicBook() ? ViScriptQuests.id("dynamic/parchment/" + source.getNamespace() + "/" + source.getPath()) : source;
+        var textures = client.getTextureManager();
+        if (textures.getTexture(id, null) == null) {
+            textures.register(id, isClassicBook() ? new ParchmentBannerTexture(source) : new SimpleTexture(source));
+        }
+        if (textures.getTexture(id) == MissingTextureAtlasSprite.getTexture()) return IGuiTexture.EMPTY;
+        SpriteTexture sprite = SpriteTexture.of(id);
+        return (graphics, mouseX, mouseY, x, y, width, height, ticks) -> {
+            var size = sprite.getImageSize();
+            if (size.width <= 0 || size.height <= 0) return;
+            float ratio = Math.min(width / size.width, height / size.height);
+            float w = size.width * ratio;
+            float h = size.height * ratio;
+            float left = x + width - w;
+            float top = y + (isClassicBook() ? height - h : (height - h) / 2);
+            sprite.draw(graphics, mouseX, mouseY, left, top, w, h, ticks);
+            if (!isClassicBook()) {
+                DrawerHelper.drawGradientRect(graphics, left, y, w * 0.46f, height,
+                        BANNER_BASE, BANNER_BASE & 0x00FFFFFF, true);
+            }
+        };
     }
 
     private static SDFRectTexture rounded(int fill, int border, float stroke, float radius) {
@@ -108,16 +149,17 @@ public record QuestTheme(
     public IGuiTexture divider() {
         return isClassicBook()
                 ? new ColorRectTexture(0xFFB9956C)
-                : new ColorRectTexture(0x607E8D9C);
+                : new ColorRectTexture(0x687F6A4C);
     }
 
     /**
-     * 返回深色任务书中选中任务的浅色底板。
+     * 返回深色任务书中选中任务的底板。
      *
-     * @return 带金色边框的浅色任务底板
+     * @return 从暖棕色过渡到透明的任务底板
      */
     public IGuiTexture glassSelectedTask() {
-        return rounded(0xE6E8E3D7, 0xFFD4BF89, 0.5f, 0);
+        return (graphics, mouseX, mouseY, x, y, width, height, ticks) ->
+                DrawerHelper.drawGradientRect(graphics, x, y, width, height, 0xBB644727, 0x26986A31, true);
     }
 
 }

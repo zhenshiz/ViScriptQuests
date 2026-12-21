@@ -10,7 +10,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemSlot;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventListener;
 import com.lowdragmc.lowdraglib2.gui.ui.style.PropertyRegistry;
@@ -26,6 +25,7 @@ import com.viscriptquests.gui.theme.QuestTheme;
 import com.viscriptquests.network.c2s.C2SPayload;
 import com.viscriptquests.quest.data.DisplayIcon;
 import com.viscriptquests.quest.data.runtime.*;
+import com.viscriptquests.util.QuestFileHelper;
 import dev.vfyjxf.taffy.style.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.client.Minecraft;
@@ -35,9 +35,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -119,19 +119,14 @@ public class QuestBookUI extends UIElement {
 
     private UIElement categoryListPanel;
     private Button categoryPager;
-    private Button previousCategoryPage;
-    private Label categoryPageLabel;
-    private ScrollerView categoryScroller;
-    private Button allCategoriesButton;
+    private DarkQuestCategoryBar darkCategories;
     private UIElement statusFilterPanel;
     private Button activeFilterButton;
     private Button completedFilterButton;
     private UIElement statusSelectionUnderline;
     private ISubscription statusUnderlineTransition;
     private boolean statusUnderlineInitialized;
-    private UIElement categorySelectionUnderline;
-    private ISubscription categoryUnderlineTransition;
-    private boolean categoryUnderlineInitialized;
+    private QuestStatusFilter lastAnimatedStatus;
     private ScrollerView questListView;
     private Label questListEmptyLabel;
     private UIElement detailPanel;
@@ -173,6 +168,7 @@ public class QuestBookUI extends UIElement {
         reloadCategoryTabs();
         reloadQuestList();
         reloadDetail();
+        if (!theme.isClassicBook()) updateStatusFilterButtons();
     }
 
     /**
@@ -219,95 +215,82 @@ public class QuestBookUI extends UIElement {
         refreshAll(false);
     }
 
-    /** 构建全屏深色任务书及顶部分类导航。 */
+    /** 构建深色任务书。分类、状态及追踪操作固定，长列表、正文和奖励分别滚动。 */
     private void buildGlassDarkUI() {
         bookElement = texturedPanel(theme.shellBackground());
         bookElement.setId("quest_book_panel_glass_dark");
-        bookElement.layout(layout -> layout.widthPercent(100).heightPercent(100)
-                .flexDirection(FlexDirection.COLUMN).paddingAll(12).gapAll(7));
+        bookElement.layout(l -> l.widthPercent(91).heightPercent(89).maxWidth(820).maxHeight(480)
+                .flexDirection(FlexDirection.COLUMN).paddingAll(1));
         addChild(bookElement);
 
-        UIElement header = new UIElement();
+        UIElement header = texturedPanel(theme.headerBackground());
         header.setId("quest_book_header");
-        header.layout(layout -> layout.widthPercent(100).height(26)
-                .flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(6));
-        UIElement bookIcon = createDisplayIcon(DisplayIcon.item("minecraft:book"), Component.empty());
-        bookIcon.setId("quest_book_icon");
-        bookIcon.layout(layout -> layout.width(22).height(22));
-        Label title = label(Component.translatable("viscript_quests.quest_book.title"), 13, theme.primaryText());
+        header.layout(l -> l.widthPercent(100).height(34).flexDirection(FlexDirection.ROW)
+                .alignItems(AlignItems.CENTER).paddingHorizontal(10).gapAll(5));
+        UIElement icon = createDisplayIcon(DisplayIcon.item("minecraft:book"), Component.empty());
+        icon.setId("quest_book_icon");
+        icon.layout(l -> l.width(18).height(18));
+        Label title = label(Component.translatable("viscript_quests.quest_book.title"), 12, QuestTheme.HEADING);
         title.setId("quest_book_title");
-        title.layout(layout -> layout.width(51).height(20));
-        title.textStyle(style -> style.textWrap(TextWrap.HIDE).textAlignVertical(Vertical.CENTER));
-        header.addChildren(bookIcon, title);
-        buildStatusFilters(header, false);
-
-        UIElement categoryBar = new UIElement();
-        categoryBar.setId("quest_book_category_tabs");
-        categoryBar.layout(layout -> layout.width(0).flex(1).heightPercent(100)
-                .flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER)
-                .paddingLeft(12).gapAll(3));
-        allCategoriesButton = new Button().noText();
-        allCategoriesButton.setId("quest_book_category_all");
-        allCategoriesButton.layout(layout -> layout.width(26).height(26)
-                .alignItems(AlignItems.CENTER).justifyContent(AlignContent.CENTER));
-        allCategoriesButton.style(style -> style.tooltips(Component.translatable("viscript_quests.quest_book.all_categories")));
-        UIElement allIcon = createAllCategoryIcon();
-        allIcon.layout(layout -> layout.width(20).height(20));
-        allIcon.setAllowHitTest(false);
-        allCategoriesButton.addChild(allIcon);
-        allCategoriesButton.setOnClick(event -> selectCategory(""));
-        categoryBar.addChild(allCategoriesButton);
-        categoryScroller = new QuestCategoryScrollerView();
-        categoryScroller.setId("quest_book_category_scroll");
-        categoryScroller.layout(layout -> layout.width(0).flex(1).heightPercent(100));
-        configureHorizontalScroller(categoryScroller, 0, 3);
-        categoryListPanel = categoryScroller.viewContainer;
-        categoryBar.addChild(categoryScroller);
-        header.addChild(categoryBar);
-
+        title.setOverflowVisible(false);
+        title.layout(l -> l.height(23).maxWidth(82).marginRight(7));
+        title.textStyle(s -> s.adaptiveWidth(true).textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER));
+        darkCategories = new DarkQuestCategoryBar(theme, image -> createDisplayIcon(image, Component.empty()), this::selectCategory);
         Button close = actionButton(Component.literal("×"));
         close.setId("quest_book_close");
-        close.layout(layout -> layout.width(20).height(20));
-        close.textStyle(style -> style.fontSize(14));
-        close.style(style -> style.tooltips(Component.translatable("gui.close")));
-        styleGlassNavigationTab(close, false);
+        close.layout(l -> l.width(19).height(20).paddingAll(0));
+        close.textStyle(s -> s.fontSize(13));
+        close.buttonStyle(s -> s.baseTexture(IGuiTexture.EMPTY).hoverTexture(theme.cardBackground()));
+        close.style(s -> s.tooltips(Component.translatable("gui.close")));
         close.setOnClick(event -> {
             var screen = Minecraft.getInstance().screen;
             if (screen != null) screen.onClose();
         });
-        header.addChild(close);
-        bookElement.addChild(header);
-        UIElement headerDivider = texturedPanel(theme.divider());
-        headerDivider.layout(layout -> layout.widthPercent(100).height(1));
-        headerDivider.setAllowHitTest(false);
-        bookElement.addChild(headerDivider);
+        header.addChildren(icon, title, darkCategories, close);
+        bookElement.addChildren(header, darkDivider());
 
         UIElement body = new UIElement();
-        body.layout(layout -> layout.widthPercent(100).height(0).flex(1)
-                .flexDirection(FlexDirection.ROW).gapAll(12));
+        body.layout(l -> l.widthPercent(100).height(0).flex(1).flexDirection(FlexDirection.ROW));
+        UIElement sidebar = texturedPanel(theme.panelBackground());
+        sidebar.layout(l -> l.widthPercent(30).minWidth(145).maxWidth(221).heightPercent(100)
+                .paddingHorizontal(8).paddingTop(3).paddingBottom(6).gapAll(3).flexDirection(FlexDirection.COLUMN));
+        buildStatusFilters(sidebar, false);
         questListView = new ScrollerView();
         questListView.setId("quest_book_list");
-        questListView.layout(layout -> layout.widthPercent(28).heightPercent(100));
-        // 层级本身已经提供视觉分隔，滚动内容保持贴合，让分类、大任务和小任务连成一棵树。
+        questListView.layout(l -> l.widthPercent(100).height(0).flex(1));
         configureVerticalScroller(questListView, 0, 0);
-        questListView.style(style -> style.backgroundTexture(theme.panelBackground()));
         questListEmptyLabel = centeredLabel(Component.translatable("viscript_quests.quest_book.empty_filter"),
                 8, theme.mutedText());
         questListEmptyLabel.setId("quest_book_list_empty");
-        questListEmptyLabel.layout(layout -> layout.positionType(TaffyPosition.ABSOLUTE)
-                .left(0).top(0).widthPercent(100).heightPercent(100).paddingAll(12));
-        questListEmptyLabel.textStyle(style -> style.textWrap(TextWrap.WRAP));
+        questListEmptyLabel.layout(l -> l.positionType(TaffyPosition.ABSOLUTE)
+                .left(0).top(0).widthPercent(100).heightPercent(100).paddingAll(10));
+        questListEmptyLabel.textStyle(s -> s.textWrap(TextWrap.WRAP));
         questListEmptyLabel.setAllowHitTest(false);
         questListEmptyLabel.setDisplay(false);
         questListView.viewPort.addChild(questListEmptyLabel);
+        sidebar.addChild(questListView);
 
+        UIElement spine = texturedPanel(theme.divider());
+        spine.layout(l -> l.width(0.6f).heightPercent(100));
         detailPanel = new UIElement();
         detailPanel.setId("quest_book_detail");
-        detailPanel.style(style -> style.backgroundTexture(theme.panelBackground()));
-        detailPanel.layout(layout -> layout.width(0).flex(1).heightPercent(100)
-                .flexDirection(FlexDirection.COLUMN).paddingAll(10).gapAll(5));
-        body.addChildren(questListView, detailPanel);
+        detailPanel.layout(l -> l.width(0).flex(1).heightPercent(100).flexDirection(FlexDirection.COLUMN));
+        body.addChildren(sidebar, spine, detailPanel);
         bookElement.addChild(body);
+    }
+
+    private UIElement darkDivider() {
+        UIElement line = texturedPanel(theme.divider());
+        line.layout(l -> l.widthPercent(100).height(0.6f));
+        line.setAllowHitTest(false);
+        return line;
+    }
+
+    private UIElement darkIcon(String name, int size, int color) {
+        UIElement icon = texturedPanel(sprite("dark/" + name + ".png").setColor(color));
+        icon.layout(l -> l.width(size).height(size));
+        icon.setAllowHitTest(false);
+        return icon;
     }
 
     private void nextCategoryPage() {
@@ -356,12 +339,10 @@ public class QuestBookUI extends UIElement {
                 layout.width(76);
                 layout.height(28);
             } else {
-                // 两个 56px 页签加上间距需要完整的横向空间；文字在 26px 行内居中。
-                layout.width(116);
-                layout.height(26);
+                layout.widthPercent(100).height(25);
             }
             layout.flexDirection(FlexDirection.ROW);
-            layout.gapAll(4);
+            layout.gapAll(classic ? 4 : 0);
         });
         activeFilterButton = createStatusFilterButton("viscript_quests.quest_book.status.active");
         activeFilterButton.setId("quest_book_status_active");
@@ -372,7 +353,7 @@ public class QuestBookUI extends UIElement {
             statusSelectionUnderline = texturedPanel(new ColorRectTexture(theme.accentText()));
             statusSelectionUnderline.setId("quest_book_status_underline");
             statusSelectionUnderline.layout(layout -> layout.positionType(TaffyPosition.ABSOLUTE)
-                    .left(0).bottom(0).width(56).height(1.5f));
+                    .left(0).bottom(0).widthPercent(50).height(1.5f));
             statusSelectionUnderline.setAllowHitTest(false);
             statusFilterPanel.addChild(statusSelectionUnderline);
         }
@@ -385,13 +366,12 @@ public class QuestBookUI extends UIElement {
         button.setText(Component.translatable(translationKey));
         button.style(style -> style.tooltips(Component.translatable(translationKey)));
         button.layout(layout -> {
-            layout.width(theme.isClassicBook() ? 36 : 56);
-            layout.height(theme.isClassicBook() ? 24 : 26);
             if (theme.isClassicBook()) {
+                layout.width(36).height(24);
                 layout.paddingHorizontal(2);
                 layout.paddingTop(2);
                 layout.paddingBottom(7);
-            }
+            } else layout.widthPercent(50).height(25).paddingAll(0);
         });
         button.setOnClick(event -> {
             QuestStatusFilter next = button == activeFilterButton
@@ -410,20 +390,34 @@ public class QuestBookUI extends UIElement {
         if (activeFilterButton == null || completedFilterButton == null) {
             return;
         }
+        if (!theme.isClassicBook()) {
+            int active = 0, completed = 0;
+            for (var quest : getFilteredQuests()) {
+                for (var task : quest.taskProgresses) {
+                    if (task.status == TaskStatus.COMPLETED || task.status == TaskStatus.SKIPPED) completed++;
+                    else if (quest.status != QuestStatus.COMPLETED && task.status != TaskStatus.HIDDEN
+                            && task.status != TaskStatus.LOCKED) active++;
+                }
+            }
+            activeFilterButton.setText(Component.translatable("viscript_quests.quest_book.status.active").append("  " + active));
+            completedFilterButton.setText(Component.translatable("viscript_quests.quest_book.status.completed").append("  " + completed));
+        }
         updateStatusFilterButton(activeFilterButton, statusFilter == QuestStatusFilter.ACTIVE);
         updateStatusFilterButton(completedFilterButton, statusFilter == QuestStatusFilter.COMPLETED);
     }
 
     private void updateStatusFilterButton(Button button, boolean selected) {
         if (!theme.isClassicBook()) {
-            styleGlassNavigationTab(button, selected);
-            button.selectId(button.getId() + "_underline").findFirst()
-                    .ifPresent(underline -> underline.style(style -> style.opacity(0f)));
-            button.textStyle(style -> style.fontSize(8).textShadow(false)
-                    .textAlignHorizontal(Horizontal.CENTER).textAlignVertical(Vertical.CENTER).textWrap(TextWrap.HIDE));
-            if (selected) {
-                moveStatusSelectionUnderline(button);
-            }
+            if (selected) button.addClass("selected");
+            else button.removeClass("selected");
+            button.buttonStyle(s -> s.baseTexture(IGuiTexture.EMPTY).hoverTexture(theme.cardBackground())
+                    .pressedTexture(theme.selectedCardBackground()));
+            button.text.layout(l -> l.width(0).flex(1).minWidth(0));
+            button.text.setOverflowVisible(false);
+            button.textStyle(s -> s.fontSize(8).textShadow(false).adaptiveWidth(false)
+                    .textColor(selected ? theme.accentText() : theme.secondaryText())
+                    .textAlignHorizontal(Horizontal.CENTER).textAlignVertical(Vertical.CENTER).textWrap(TextWrap.HOVER_ROLL));
+            if (selected) moveStatusSelectionUnderline();
             return;
         }
         IGuiTexture normal = theme.isClassicBook() ? STATUS_BOOKMARK : theme.buttonBase();
@@ -444,85 +438,18 @@ public class QuestBookUI extends UIElement {
                 .textWrap(theme.isClassicBook() ? TextWrap.WRAP : TextWrap.HIDE));
     }
 
-    private void moveStatusSelectionUnderline(Button selectedButton) {
-        if (statusSelectionUnderline == null || statusFilterPanel == null) {
-            return;
-        }
-        float targetX = selectedButton == completedFilterButton ? 60f : 0f;
-        float currentX = computedTransformX(statusSelectionUnderline, statusFilterPanel.getSizeWidth());
-        if (Float.isNaN(currentX)) {
-            currentX = targetX;
-        }
-        if (!statusUnderlineInitialized) {
-            statusSelectionUnderline.getStyle().transform2D(Transform2D.identity().translate(targetX, 0));
+    private void moveStatusSelectionUnderline() {
+        if (statusSelectionUnderline == null || lastAnimatedStatus == statusFilter) return;
+        lastAnimatedStatus = statusFilter;
+        if (statusUnderlineTransition != null) statusUnderlineTransition.unsubscribe();
+        var target = Transform2D.identity().translatePercent(statusFilter == QuestStatusFilter.COMPLETED ? 100 : 0, 0);
+        if (!statusUnderlineInitialized || !ClientConfig.ENABLE_QUEST_UI_ANIMATIONS.get()) {
+            statusSelectionUnderline.getStyle().transform2D(target);
             statusUnderlineInitialized = true;
-            return;
+        } else {
+            statusUnderlineTransition = statusSelectionUnderline.animation().duration(0.20f)
+                    .ease(Eases.QUART_OUT).style(PropertyRegistry.TRANSFORM_2D, target).start();
         }
-        if (statusUnderlineTransition != null) {
-            statusUnderlineTransition.unsubscribe();
-        }
-        statusSelectionUnderline.getStyle().transform2D(Transform2D.identity().translate(currentX, 0));
-        if (!ClientConfig.ENABLE_QUEST_UI_ANIMATIONS.get()) {
-            statusSelectionUnderline.getStyle().transform2D(Transform2D.identity().translate(targetX, 0));
-            return;
-        }
-        statusUnderlineTransition = statusSelectionUnderline.animation()
-                .duration(0.20f)
-                .ease(Eases.QUART_OUT)
-                .style(PropertyRegistry.TRANSFORM_2D, Transform2D.identity().translate(targetX, 0))
-                .start();
-    }
-
-    private void moveCategorySelectionUnderline(String categoryId) {
-        if (categorySelectionUnderline == null) {
-            return;
-        }
-        if (categoryId == null || categoryId.isEmpty()) {
-            if (categoryUnderlineTransition != null) {
-                categoryUnderlineTransition.unsubscribe();
-                categoryUnderlineTransition = null;
-            }
-            categorySelectionUnderline.setVisible(false);
-            return;
-        }
-        int index = categoryIndex(categoryId);
-        if (index < 0) {
-            categorySelectionUnderline.setVisible(false);
-            return;
-        }
-        categorySelectionUnderline.setVisible(true);
-        float targetX = index * 29f;
-        float currentX = computedTransformX(categorySelectionUnderline, categoryListPanel.getSizeWidth());
-        if (Float.isNaN(currentX)) {
-            currentX = targetX;
-        }
-        if (!categoryUnderlineInitialized) {
-            categorySelectionUnderline.getStyle().transform2D(Transform2D.identity().translate(targetX, 0));
-            categoryUnderlineInitialized = true;
-            return;
-        }
-        if (categoryUnderlineTransition != null) {
-            categoryUnderlineTransition.unsubscribe();
-        }
-        categorySelectionUnderline.getStyle().transform2D(Transform2D.identity().translate(currentX, 0));
-        if (!ClientConfig.ENABLE_QUEST_UI_ANIMATIONS.get()) {
-            categorySelectionUnderline.getStyle().transform2D(Transform2D.identity().translate(targetX, 0));
-            return;
-        }
-        categoryUnderlineTransition = categorySelectionUnderline.animation()
-                .duration(0.20f)
-                .ease(Eases.QUART_OUT)
-                .style(PropertyRegistry.TRANSFORM_2D, Transform2D.identity().translate(targetX, 0))
-                .start();
-    }
-
-    private float computedTransformX(UIElement element, float percentBase) {
-        Transform2D transform = element.getStyleBag().getComputed(PropertyRegistry.TRANSFORM_2D);
-        if (transform == null) {
-            return Float.NaN;
-        }
-        var translateX = transform.translate().getX();
-        return translateX.isPercent() ? translateX.resolve(percentBase) : translateX.getValue();
     }
 
     private void buildQuestList(UIElement book) {
@@ -647,7 +574,7 @@ public class QuestBookUI extends UIElement {
 
     private void reloadCategoryTabs() {
         if (!theme.isClassicBook()) {
-            reloadGlassCategoryTabs();
+            darkCategories.update(categoryData, selectedCategoryId, this::createAllCategoryIcon);
             return;
         }
         categoryPage = Math.clamp(categoryPage, 0, maxCategoryPage());
@@ -685,71 +612,11 @@ public class QuestBookUI extends UIElement {
         }
     }
 
-    private void reloadGlassCategoryTabs() {
-        float previousUnderlineX = categorySelectionUnderline == null ? Float.NaN
-                : computedTransformX(categorySelectionUnderline, categoryListPanel.getSizeWidth());
-        categoryListPanel.clearAllChildren();
-        styleGlassNavigationTab(allCategoriesButton, selectedCategoryId.isEmpty());
-        if (categoryUnderlineTransition != null) {
-            categoryUnderlineTransition.unsubscribe();
-            categoryUnderlineTransition = null;
-        }
-        for (QuestCategoryData category : categoryData.categories) {
-            Button tab = new Button().noText();
-            tab.setId("quest_book_category_" + categoryIndex(category.id));
-            styleGlassNavigationTab(tab, category.id.equals(selectedCategoryId));
-            tab.selectId(tab.getId() + "_underline").findFirst()
-                    .ifPresent(underline -> underline.style(style -> style.opacity(0f)));
-            tab.layout(layout -> layout.width(26).height(26)
-                    .alignItems(AlignItems.CENTER).justifyContent(AlignContent.CENTER));
-            String categoryTitle = category.title == null || category.title.isBlank() ? category.id : category.title;
-            tab.style(style -> style.tooltips(richText(categoryTitle)));
-            tab.setOnClick(event -> selectCategory(category.id));
-            UIElement icon = createDisplayIcon(category.displayIcon, Component.empty());
-            icon.layout(layout -> layout.width(18).height(18));
-            icon.setAllowHitTest(false);
-            tab.addChild(icon);
-            categoryListPanel.addChild(tab);
-        }
-        categorySelectionUnderline = texturedPanel(new ColorRectTexture(theme.accentText()));
-        categorySelectionUnderline.setId("quest_book_category_underline");
-        categorySelectionUnderline.layout(layout -> layout.positionType(TaffyPosition.ABSOLUTE)
-                .left(0).bottom(0).width(26).height(1.5f));
-        categorySelectionUnderline.setAllowHitTest(false);
-        categoryListPanel.addChild(categorySelectionUnderline);
-        if (Float.isNaN(previousUnderlineX)) {
-            categoryUnderlineInitialized = false;
-        } else {
-            categorySelectionUnderline.getStyle().transform2D(
-                    Transform2D.identity().translate(previousUnderlineX, 0));
-            categoryUnderlineInitialized = true;
-        }
-        moveCategorySelectionUnderline(selectedCategoryId);
-    }
-
-    private void styleGlassNavigationTab(Button tab, boolean selected) {
-        if (selected) tab.addClass("selected");
-        else tab.removeClass("selected");
-        tab.buttonStyle(style -> style.baseTexture(IGuiTexture.EMPTY)
-                .hoverTexture(IGuiTexture.EMPTY).pressedTexture(IGuiTexture.EMPTY));
-        tab.textStyle(style -> style.textColor(selected ? theme.accentText() : theme.secondaryText()).textShadow(false));
-        String underlineId = tab.getId() + "_underline";
-        UIElement underline = tab.selectId(underlineId).findFirst().orElseGet(() -> {
-            UIElement line = texturedPanel(new ColorRectTexture(theme.accentText()));
-            line.setId(underlineId);
-            line.layout(layout -> layout.positionType(TaffyPosition.ABSOLUTE).left(0).right(0).bottom(0).height(1.5f));
-            line.setAllowHitTest(false);
-            tab.addChild(line);
-            return line;
-        });
-        underline.setVisible(selected);
-    }
-
     /** 创建深色主题分类和任务展开使用的紧凑箭头。 */
     private UIElement glassCollapseArrow(boolean collapsed, int color) {
         UIElement arrow = texturedPanel((collapsed ? Icons.RIGHT_ARROW_NO_BAR : Icons.DOWN_ARROW_NO_BAR)
                 .copy().setColor(color));
-        arrow.layout(layout -> layout.width(14).height(14));
+        arrow.layout(layout -> layout.width(10).height(10));
         arrow.setAllowHitTest(false);
         return arrow;
     }
@@ -761,26 +628,35 @@ public class QuestBookUI extends UIElement {
             for (QuestListGroup group : groups) addGlassQuestGroup(questListView.viewContainer, group);
             return;
         }
-        Map<String, List<QuestListGroup>> categorized = new LinkedHashMap<>();
-        for (QuestCategoryData category : categoryData.categories) categorized.put(category.id, new ArrayList<>());
-        categorized.put("", new ArrayList<>());
+        // 按配置顺序分组。同一任务出现在多个分类时，沿用首个显式归属，避免为每行遍历全部分类。
+        var categories = categoryData.categories;
+        Map<String, List<QuestListGroup>> categorized = new HashMap<>();
+        Map<String, String> assignment = new HashMap<>();
+        for (QuestCategoryData category : categories) {
+            categorized.put(category.id, new ArrayList<>());
+            for (String id : category.questIds) assignment.putIfAbsent(id, category.id);
+        }
+        List<QuestListGroup> other = new ArrayList<>();
         for (QuestListGroup group : groups) {
-            QuestCategoryData category = categoryForQuest(group.quest);
-            categorized.get(category == null ? "" : category.id).add(group);
+            String id = assignment.getOrDefault(QuestFileHelper.normalizeQuestId(group.quest.questId),
+                    QuestCategoryData.normalizeId(group.quest.categoryId));
+            categorized.getOrDefault(id, other).add(group);
         }
         boolean hasVisibleCategory = false;
-        for (var entry : categorized.entrySet()) {
-            QuestCategoryData category = findCategory(entry.getKey());
-            if (entry.getValue().isEmpty() && (category == null || !category.showWhenEmpty)) continue;
+        for (int i = 0; i <= categories.size(); i++) {
+            QuestCategoryData category = i < categories.size() ? categories.get(i) : null;
+            String categoryId = category == null ? "" : category.id;
+            var inCategory = categorized.getOrDefault(categoryId, other);
+            if (inCategory.isEmpty() && (category == null || !category.showWhenEmpty)) continue;
             hasVisibleCategory = true;
             Button heading = new Button().noText();
-            heading.setId("quest_book_category_group_" + (category == null ? "uncategorized" : categoryIndex(category.id)));
+            heading.setId("quest_book_category_group_" + (category == null ? "uncategorized" : i));
             heading.addClass("quest-category-group");
             heading.buttonStyle(style -> style.baseTexture(theme.headerBackground())
                     .hoverTexture(theme.cardBackground()).pressedTexture(theme.buttonPressed()));
             heading.layout(layout -> layout.widthPercent(100).height(22)
                     .flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).paddingHorizontal(5).gapAll(3));
-            boolean collapsed = collapsedCategoryIds.contains(entry.getKey());
+            boolean collapsed = collapsedCategoryIds.contains(categoryId);
             if (collapsed) heading.addClass("collapsed");
             UIElement arrow = glassCollapseArrow(collapsed, theme.accentText());
             UIElement icon = createDisplayIcon(category == null ? null : category.displayIcon, Component.empty());
@@ -790,19 +666,21 @@ public class QuestBookUI extends UIElement {
                     : richText(category.title == null || category.title.isBlank() ? category.id : category.title);
             Label title = label(categoryTitle, 8, theme.accentText());
             title.layout(layout -> layout.width(0).flex(1).height(16));
+            title.setOverflowVisible(false);
             title.textStyle(style -> style.textWrap(TextWrap.HIDE).textAlignVertical(Vertical.CENTER));
             title.setAllowHitTest(false);
-            heading.addChildren(arrow, icon, title);
+            heading.style(s -> s.tooltips(categoryTitle));
+            heading.addChildren(icon, title, arrow);
             heading.setOnClick(event -> {
-                if (!collapsedCategoryIds.add(entry.getKey())) collapsedCategoryIds.remove(entry.getKey());
+                if (!collapsedCategoryIds.add(categoryId)) collapsedCategoryIds.remove(categoryId);
                 reloadQuestList();
             });
             questListView.addScrollViewChild(heading);
-            if (!collapsed && !entry.getValue().isEmpty()) {
+            if (!collapsed && !inCategory.isEmpty()) {
                 UIElement contents = new UIElement();
                 contents.layout(layout -> layout.widthPercent(100).paddingLeft(2)
                         .flexDirection(FlexDirection.COLUMN).gapAll(0));
-                for (QuestListGroup group : entry.getValue()) addGlassQuestGroup(contents, group);
+                for (QuestListGroup group : inCategory) addGlassQuestGroup(contents, group);
                 questListView.addScrollViewChild(contents);
             }
         }
@@ -810,10 +688,11 @@ public class QuestBookUI extends UIElement {
     }
 
     private void addGlassQuestGroup(UIElement parent, QuestListGroup group) {
+        if (!parent.getChildren().isEmpty()) parent.addChild(darkDivider());
         parent.addChild(createGlassQuestSummary(group.quest));
         if (collapsedQuestIds.contains(group.quest.questId)) return;
         UIElement steps = new UIElement();
-        steps.layout(layout -> layout.widthPercent(100).paddingLeft(4)
+        steps.layout(layout -> layout.widthPercent(100).paddingBottom(3)
                 .flexDirection(FlexDirection.COLUMN).gapAll(0));
         for (TaskProgress task : group.tasks) steps.addChild(createGlassSubTaskEntry(new QuestListEntry(group.quest, task)));
         parent.addChild(steps);
@@ -898,33 +777,34 @@ public class QuestBookUI extends UIElement {
         row.addClass("quest-group");
         boolean collapsed = collapsedQuestIds.contains(quest.questId);
         if (collapsed) row.addClass("collapsed");
-        row.buttonStyle(style -> style.baseTexture(theme.cardBackground())
-                .hoverTexture(theme.selectedCardBackground()).pressedTexture(theme.buttonPressed()));
-        row.layout(layout -> layout.widthPercent(100).height(26)
-                .flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).paddingHorizontal(5).gapAll(3));
+        row.buttonStyle(s -> s.baseTexture(IGuiTexture.EMPTY)
+                .hoverTexture(theme.cardBackground()).pressedTexture(theme.selectedCardBackground()));
+        boolean hasSubtitle = quest.subtitle != null && !quest.subtitle.isBlank();
+        row.layout(l -> l.widthPercent(100).height(hasSubtitle ? 32 : 26)
+                .flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).paddingHorizontal(2).gapAll(5));
         row.setOnClick(event -> toggleQuestCollapsed(quest));
-        UIElement arrow = glassCollapseArrow(collapsed, theme.secondaryText());
-        row.addChild(arrow);
-
+        UIElement tile = texturedPanel(theme.sectionBackground());
+        tile.layout(l -> l.width(20).height(20).alignItems(AlignItems.CENTER).justifyContent(AlignContent.CENTER));
+        UIElement icon = createDisplayIcon(quest.icon, Component.empty());
+        icon.layout(l -> l.width(16).height(16));
+        tile.addChild(icon);
+        tile.setAllowHitTest(false);
         UIElement textColumn = new UIElement();
-        textColumn.layout(layout -> layout.width(0).flex(1).height(24)
-                .flexDirection(FlexDirection.COLUMN)
-                .justifyContent(AlignContent.CENTER));
+        textColumn.layout(l -> l.width(0).flex(1).flexDirection(FlexDirection.COLUMN));
         textColumn.setAllowHitTest(false);
-        String questTitle = quest.title == null || quest.title.isBlank() ? quest.questId : quest.title;
-        Label title = label(richText(questTitle), 8, theme.primaryText());
-        title.layout(layout -> layout.widthPercent(100).height(13));
-        title.textStyle(style -> style.textWrap(TextWrap.HIDE)
-                .textAlignVertical(Vertical.CENTER));
-        title.setAllowHitTest(false);
-        Label subtitle = label(richText(quest.subtitle), 7, theme.mutedText());
-        subtitle.layout(layout -> layout.widthPercent(100).height(10));
-        subtitle.textStyle(style -> style.textWrap(TextWrap.HIDE)
-                .textAlignVertical(Vertical.CENTER));
-        subtitle.setAllowHitTest(false);
-        textColumn.addChildren(title, subtitle);
-        row.addChild(textColumn);
-        row.style(style -> style.tooltips(richText(questTitle)));
+        Component questTitle = richText(quest.title == null || quest.title.isBlank() ? quest.questId : quest.title);
+        Label title = label(questTitle, 9, theme.primaryText());
+        title.layout(l -> l.widthPercent(100).height(12));
+        title.textStyle(s -> s.textWrap(TextWrap.HIDE).textAlignVertical(Vertical.CENTER));
+        textColumn.addChild(title);
+        if (hasSubtitle) {
+            Label subtitle = label(richText(quest.subtitle), 7, theme.mutedText());
+            subtitle.layout(l -> l.widthPercent(100).height(10));
+            subtitle.textStyle(s -> s.textWrap(TextWrap.HIDE).textAlignVertical(Vertical.CENTER));
+            textColumn.addChild(subtitle);
+            row.style(s -> s.tooltips(questTitle, richText(quest.subtitle)));
+        } else row.style(s -> s.tooltips(questTitle));
+        row.addChildren(tile, textColumn, glassCollapseArrow(collapsed, theme.mutedText()));
         return row;
     }
 
@@ -994,8 +874,8 @@ public class QuestBookUI extends UIElement {
         row.buttonStyle(style -> style.baseTexture(IGuiTexture.EMPTY)
                 .hoverTexture(selected ? theme.glassSelectedTask() : theme.cardBackground())
                 .pressedTexture(theme.selectedCardBackground()));
-        row.layout(layout -> layout.widthPercent(100).height(27)
-                .flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).paddingHorizontal(7).gapAll(4));
+        row.layout(layout -> layout.widthPercent(100).height(20)
+                .flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).paddingHorizontal(7).gapAll(5));
         row.setOnClick(event -> selectEntry(entry));
         row.style(style -> style.tooltips(entry.title()));
         if (selected) {
@@ -1011,20 +891,26 @@ public class QuestBookUI extends UIElement {
             selection.addChild(accent);
             row.addChild(selection);
         }
-        Label title = label(entry.title(), 8, selected ? 0xFF28313C : theme.primaryText());
-        title.layout(layout -> layout.width(0).flex(1).height(18));
-        title.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textWrap(TextWrap.HIDE));
+        row.addChild(darkIcon(selected ? "selected" : "diamond", 8, selected ? theme.accentText() : 0xFFAC8B56));
+        Label title = label(entry.title(), 8, selected ? QuestTheme.HEADING : theme.primaryText());
+        title.layout(l -> l.width(0).flex(1).height(16));
+        title.textStyle(s -> s.textAlignVertical(Vertical.CENTER).textWrap(TextWrap.HIDE));
         title.setAllowHitTest(false);
-        boolean tracked = isTrackedTask(entry.quest, entry.task);
-        Component statusText = entry.task.status == TaskStatus.ACTIVE
-                ? Component.translatable("viscript_quests.quest_book.status.active") : entry.statusName();
-        Label status = label(tracked ? Component.translatable("viscript_quests.quest_book.tracked") : statusText,
-                7, selected ? 0xFF705D38 : tracked ? theme.accentText() : theme.mutedText());
-        status.layout(layout -> layout.width(43).height(16));
-        status.textStyle(style -> style.textAlignHorizontal(Horizontal.RIGHT)
-                .textAlignVertical(Vertical.CENTER).textWrap(TextWrap.HIDE));
-        status.setAllowHitTest(false);
-        row.addChildren(title, status);
+        row.addChild(title);
+        boolean tracked = isTrackedTask(entry.quest, entry.task) && entry.task.status == TaskStatus.ACTIVE;
+        if (tracked || entry.task.status != TaskStatus.ACTIVE) {
+            if (tracked) row.addChild(darkIcon("pin", 7, theme.accentText()));
+            int color = switch (entry.task.status) {
+                case FAILED -> theme.dangerText();
+                case COMPLETED -> QuestTheme.SUCCESS;
+                default -> tracked ? theme.accentText() : theme.mutedText();
+            };
+            Label status = label(tracked ? Component.translatable("viscript_quests.quest_book.tracked") : entry.statusName(), 7, color);
+            status.layout(l -> l.height(14).maxWidth(48));
+            status.textStyle(s -> s.adaptiveWidth(true).textAlignVertical(Vertical.CENTER).textWrap(TextWrap.HIDE));
+            status.setAllowHitTest(false);
+            row.addChild(status);
+        }
         return row;
     }
 
@@ -1066,7 +952,7 @@ public class QuestBookUI extends UIElement {
         TaskProgress task = getSelectedTask(selectedQuest);
         if (selectedQuest == null || task == null) {
             if (!theme.isClassicBook()) {
-                Label empty = centeredLabel(Component.translatable("viscript_quests.quest_book.no_quest_selected"),
+                Label empty = centeredLabel(Component.translatable("viscript_quests.quest_book.empty_hint"),
                         9, theme.mutedText());
                 empty.setId("quest_book_detail_empty");
                 detailPanel.addChild(empty);
@@ -1084,7 +970,12 @@ public class QuestBookUI extends UIElement {
             addGlassTaskDetail(quest, task);
             return;
         }
-        addDetailTitle(richText(taskTitle(task)), richText(task.subtitle));
+        var banner = theme.taskBanner(task.darkBanner);
+        if (banner == IGuiTexture.EMPTY) {
+            addDetailTitle(richText(taskTitle(task)), richText(task.subtitle));
+        } else {
+            addIllustratedBookTitle(quest, task, banner);
+        }
 
         List<Component> description = new ArrayList<>();
         if (task.description != null) {
@@ -1107,170 +998,251 @@ public class QuestBookUI extends UIElement {
     }
 
     private void addGlassTaskDetail(PlayerQuestState quest, TaskProgress task) {
-        QuestCategoryData category = selectedCategoryId.isEmpty() ? categoryForQuest(quest) : findCategory(selectedCategoryId);
-        Component categoryTitle = category == null ? Component.translatable("viscript_quests.quest_book.uncategorized")
-                : richText(category.title == null || category.title.isBlank() ? category.id : category.title);
-        Label breadcrumb = label(categoryTitle.copy().append(" / ")
-                .append(richText(quest.title == null || quest.title.isBlank() ? quest.questId : quest.title)), 7, theme.mutedText());
-        breadcrumb.layout(layout -> layout.widthPercent(100).height(11));
-        breadcrumb.textStyle(style -> style.textWrap(TextWrap.HIDE));
-        detailPanel.addChild(breadcrumb);
-        UIElement titleRow = new UIElement();
-        titleRow.layout(layout -> layout.widthPercent(100).height(24)
-                .flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(5));
-        Label title = label(richText(taskTitle(task)), 13, theme.primaryText());
-        title.setId("quest_book_detail_title");
-        title.layout(layout -> layout.width(0).flex(1).height(23));
-        title.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL));
-        Label status = label(task.status == TaskStatus.ACTIVE
-                ? Component.translatable("viscript_quests.quest_book.status.active") : task.status.displayName(),
-                7, theme.accentText());
-        status.layout(layout -> layout.paddingHorizontal(6).height(18));
-        status.textStyle(style -> style.adaptiveWidth(true).textAlignHorizontal(Horizontal.CENTER).textAlignVertical(Vertical.CENTER));
-        status.style(style -> style.backgroundTexture(theme.cardBackground()));
-        titleRow.addChildren(title, status);
-        detailPanel.addChild(titleRow);
-        if (task.subtitle != null && !task.subtitle.isBlank()) {
-            Label subtitle = label(richText(task.subtitle), 8, theme.secondaryText());
-            subtitle.layout(layout -> layout.widthPercent(100).height(13));
-            subtitle.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL));
-            detailPanel.addChild(subtitle);
-        }
-        UIElement divider = texturedPanel(theme.divider());
-        divider.layout(layout -> layout.widthPercent(100).height(1));
-        detailPanel.addChild(divider);
+        addGlassHeading(quest, task);
+        UIElement body = new UIElement();
+        body.layout(l -> l.widthPercent(100).height(0).flex(1).paddingHorizontal(14).paddingBottom(8)
+                .flexDirection(FlexDirection.COLUMN));
+        detailPanel.addChild(body);
 
         ScrollerView content = new ScrollerView();
         content.setId("quest_book_detail_content");
-        content.layout(layout -> layout.widthPercent(100).height(0).flex(1));
-        configureVerticalScroller(content, 0, 6);
-        boolean hasDescription = false;
+        content.layout(l -> l.widthPercent(100).height(0).flex(1).marginVertical(5));
+        configureVerticalScroller(content, 0, 3);
         if (task.description != null) {
             for (String line : task.description) {
                 if (line == null || line.isBlank()) continue;
                 Label paragraph = wrappedLabel(richText(line), theme.secondaryText());
-                paragraph.textStyle(style -> style.fontSize(8));
+                paragraph.textStyle(s -> s.fontSize(8));
+                paragraph.layout(l -> l.minHeight(12));
                 content.addScrollViewChild(paragraph);
-                hasDescription = true;
             }
         }
-        if (!hasDescription) content.addScrollViewChild(wrappedLabel(taskHint(task), theme.secondaryText()));
-        UIElement objectives = glassSection("viscript_quests.quest_book.objectives_label");
+
+        UIElement objectives = new UIElement();
         objectives.setId("quest_objectives");
-        if (task.objectives.isEmpty()) {
-            objectives.addChild(wrappedLabel(taskHint(task), theme.secondaryText()));
-        } else {
-            for (int i = 0; i < task.objectives.size(); i++) {
-                TaskObjectiveProgress objective = task.objectives.get(i);
-                if (objective != null && objective.isVisibleInTaskBook()) {
-                    objectives.addChild(createGlassObjectiveRow(quest, task, i, objective));
-                }
-            }
+        objectives.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.COLUMN));
+        int completed = 0, total = 0;
+        for (int i = 0; i < task.objectives.size(); i++) {
+            var objective = task.objectives.get(i);
+            if (objective == null || !objective.isVisibleInTaskBook()) continue;
+            if (total++ > 0) objectives.addChild(darkDivider());
+            if (objective.isCompleted()) completed++;
+            objectives.addChild(createGlassObjectiveRow(quest, task, i, objective));
+        }
+        Component count = total > 0 ? Component.translatable("viscript_quests.quest_book.objective_count", completed, total) : null;
+        objectives.addChildAt(glassHeading("goals", "objectives_label", count), 0);
+        if (total == 0) {
+            Component hint = task.objectives.isEmpty() ? taskHint(task)
+                    : Component.translatable("viscript_quests.quest_book.no_objectives");
+            objectives.addChild(wrappedLabel(hint, theme.mutedText()));
         }
         content.addScrollViewChild(objectives);
-        detailPanel.addChild(content);
+        body.addChild(content);
 
-        UIElement rewards = glassSection("viscript_quests.quest_book.rewards_label");
-        ScrollerView rewardScroller = new ScrollerView();
-        rewardScroller.layout(layout -> layout.widthPercent(100).height(25));
-        configureHorizontalScroller(rewardScroller, 0, 5);
-        List<RewardDisplay> displays = rewardsForStep(quest, task.stepId);
-        if (displays.isEmpty()) {
-            Label noRewards = label(Component.translatable("viscript_quests.quest_book.no_rewards"), 7, theme.mutedText());
-            noRewards.layout(layout -> layout.height(18));
-            noRewards.textStyle(style -> style.adaptiveWidth(true));
-            rewardScroller.addScrollViewChild(noRewards);
-        } else {
-            for (RewardDisplay reward : displays) rewardScroller.addScrollViewChild(createRewardSlot(reward));
+        List<RewardDisplay> rewards = rewardsForStep(quest, task.stepId);
+        if (!rewards.isEmpty()) {
+            body.addChild(glassHeading("chest", "step_rewards", null));
+            ScrollerView rewardScroller = new ScrollerView();
+            rewardScroller.setId("quest_book_rewards");
+            rewardScroller.layout(l -> l.widthPercent(100).height(27));
+            configureHorizontalScroller(rewardScroller, 0, 15);
+            for (RewardDisplay reward : rewards) rewardScroller.addScrollViewChild(createRewardSlot(reward));
+            body.addChild(rewardScroller);
         }
-        rewards.addChild(rewardScroller);
-        detailPanel.addChild(rewards);
-        UIElement footer = new UIElement();
-        footer.layout(layout -> layout.widthPercent(100).height(23)
-                .flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(5));
-        long completed = task.objectives.stream()
-                .filter(objective -> objective != null && objective.isVisibleInTaskBook() && objective.isCompleted()).count();
-        long total = task.objectives.stream()
-                .filter(objective -> objective != null && objective.isVisibleInTaskBook()).count();
-        Label progress = label(Component.translatable("viscript_quests.quest_book.objectives", completed, total), 7, theme.mutedText());
-        progress.layout(layout -> layout.width(0).flex(1).height(16));
-        progress.textStyle(style -> style.textWrap(TextWrap.HIDE).textAlignVertical(Vertical.CENTER));
-        footer.addChild(progress);
         if (task.status == TaskStatus.ACTIVE) {
-            Button track = actionButton(Component.translatable(isTrackedTask(quest, task)
+            body.addChild(darkDivider());
+            UIElement footer = new UIElement();
+            footer.layout(l -> l.widthPercent(100).height(26).paddingTop(5)
+                    .flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).justifyContent(AlignContent.FLEX_END));
+            boolean tracked = isTrackedTask(quest, task);
+            Button track = actionButton(Component.translatable(tracked
                     ? "viscript_quests.quest_book.untrack_task_button" : "viscript_quests.quest_book.track_task_button"));
             track.setId("quest_book_track");
-            track.layout(layout -> layout.width(82).height(22));
+            track.layout(l -> l.minWidth(68).height(19).paddingHorizontal(6).alignItems(AlignItems.CENTER).gapAll(2));
+            track.textStyle(s -> s.textColor(QuestTheme.HEADING));
+            track.addChildAt(darkIcon("pin", 8, tracked ? theme.accentText() : theme.mutedText()), 0);
             track.setOnClick(event -> toggleTrackedTask(quest, task));
             footer.addChild(track);
+            body.addChild(footer);
         }
-        detailPanel.addChild(footer);
     }
 
-    private UIElement glassSection(String translationKey) {
-        UIElement section = new UIElement();
-        section.layout(layout -> layout.widthPercent(100).flexDirection(FlexDirection.COLUMN).gapAll(4));
-        Label header = label(Component.translatable(translationKey), 8, theme.accentText());
-        header.layout(layout -> layout.widthPercent(100).height(13));
-        header.textStyle(style -> style.textWrap(TextWrap.HIDE));
-        header.setAllowHitTest(false);
-        section.addChild(header);
-        return section;
+    private void addGlassHeading(PlayerQuestState quest, TaskProgress task) {
+        var banner = theme.taskBanner(task.darkBanner);
+        boolean illustrated = banner != IGuiTexture.EMPTY;
+        boolean subtitle = task.subtitle != null && !task.subtitle.isBlank();
+        UIElement heading = texturedPanel(new ColorRectTexture(QuestTheme.BANNER_BASE));
+        heading.setId("quest_book_heading");
+        heading.layout(l -> l.widthPercent(100).height(illustrated ? 62 : subtitle ? 55 : 45)
+                .alignItems(AlignItems.CENTER).flexDirection(FlexDirection.ROW_REVERSE));
+        float titleSize = 16;
+        Label title = headingLine(richText(taskTitle(task)), titleSize, 21, QuestTheme.HEADING);
+        title.setId("quest_book_detail_title");
+        UIElement text = new UIElement();
+        text.layout(l -> l.widthPercent(100).paddingHorizontal(14).flexDirection(FlexDirection.COLUMN).gapAll(2));
+        if (illustrated) {
+            // 保持短标题的原有比例。长标题向右扩展，题图只在渐隐区与文字栏重叠。
+            text.layout(l -> l.width(headingTextWidth(title, titleSize) + 30).minWidthPercent(57).maxWidthPercent(75));
+            UIElement art = texturedPanel(banner);
+            art.setId("quest_book_dark_banner");
+            art.layout(l -> l.width(0).flex(1).heightPercent(100).marginLeftPercent(-12));
+            art.setAllowHitTest(false);
+            heading.addChild(art);
+        }
+        QuestCategoryData category = selectedCategoryId.isEmpty() ? categoryForQuest(quest) : findCategory(selectedCategoryId);
+        Component categoryName = category == null ? Component.translatable("viscript_quests.quest_book.uncategorized")
+                : richText(category.title == null || category.title.isBlank() ? category.id : category.title);
+        Component breadcrumb = categoryName.copy().append("  /  ")
+                .append(richText(quest.title == null || quest.title.isBlank() ? quest.questId : quest.title));
+        text.addChild(headingLine(breadcrumb, 8, 12, 0xFFD2B78F));
+        text.addChild(title);
+        if (subtitle) text.addChild(headingLine(richText(task.subtitle), 8, 12, theme.secondaryText()));
+        heading.addChild(text);
+        detailPanel.addChildren(heading, darkDivider());
+    }
+
+    private Label headingLine(Component content, float size, int height, int color) {
+        Label line = label(content, size, color);
+        line.layout(l -> l.widthPercent(100).height(height));
+        line.setOverflowVisible(false);
+        line.textStyle(s -> s.textAlignVertical(Vertical.CENTER).textWrap(TextWrap.HOVER_ROLL));
+        return line;
+    }
+
+    // 挂载之前样式尚未解析，直接使用传给标题的字号测量。
+    private float headingTextWidth(Label line, float fontSize) {
+        var font = line.getFont();
+        return font.width(line.getText()) * fontSize / font.lineHeight;
+    }
+
+    private UIElement glassHeading(String icon, String key, Component count) {
+        UIElement row = new UIElement();
+        row.layout(l -> l.widthPercent(100).height(16).flexDirection(FlexDirection.ROW)
+                .alignItems(AlignItems.CENTER).gapAll(6));
+        Label title = label(Component.translatable("viscript_quests.quest_book." + key), 9, theme.accentText());
+        title.layout(l -> l.height(14));
+        title.textStyle(s -> s.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
+        UIElement rule = darkDivider();
+        rule.layout(l -> l.width(0).flex(1));
+        row.addChildren(darkIcon(icon, 11, theme.accentText()), title, rule);
+        if (count != null) {
+            Label progress = label(count, 8, theme.mutedText());
+            progress.setId("quest_book_objective_count");
+            progress.layout(l -> l.height(14));
+            progress.textStyle(s -> s.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
+            row.addChild(progress);
+        }
+        return row;
+    }
+
+    private boolean hasBatchSubmission(TaskObjectiveProgress objective) {
+        return objective.manualSubmitRequired && !objective.hasPonderView() && !hasTooltipText(objective.submitButtonText);
     }
 
     private UIElement createGlassObjectiveRow(PlayerQuestState quest, TaskProgress task, int objectiveIndex,
                                               TaskObjectiveProgress objective) {
-        UIElement row = texturedPanel(theme.cardBackground());
+        UIElement row = new UIElement();
         if (!objective.recipeLookupItem.isEmpty()) recipeLookupItems.put(row, objective.recipeLookupItem);
         row.setId("quest_objective_" + objectiveIndex);
-        row.layout(layout -> {
-            layout.widthPercent(100);
-            layout.minHeight(31);
-            layout.flexDirection(FlexDirection.ROW);
-            layout.alignItems(AlignItems.CENTER);
-            layout.paddingHorizontal(4);
-            layout.gapAll(4);
-        });
-
+        row.layout(l -> l.widthPercent(100).minHeight(30).paddingVertical(3)
+                .flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).gapAll(7));
+        UIElement tile = texturedPanel(theme.sectionBackground());
+        tile.layout(l -> l.width(21).height(21).alignItems(AlignItems.CENTER).justifyContent(AlignContent.CENTER));
         UIElement icon = createDisplayIcon(objective.displayIcon, objectiveTooltip(objective));
-        icon.layout(layout -> layout.width(20).height(20));
-        row.addChild(icon);
+        icon.setId("quest_objective_icon_" + objectiveIndex);
+        icon.layout(l -> l.width(16).height(16));
+        tile.addChild(icon);
+        row.addChild(tile);
 
-        UIElement textColumn = new UIElement();
-        textColumn.layout(layout -> {
-            layout.width(0);
-            layout.flex(1);
-            layout.minHeight(25);
-            layout.flexDirection(FlexDirection.COLUMN);
-        });
-        Label text = label(richText(objective.progressHintWithType()), 7,
-                objectiveTextColor(objective));
-        text.layout(layout -> layout.widthPercent(100).height(14));
-        text.textStyle(style -> style.textWrap(TextWrap.HIDE));
-        text.setAllowHitTest(false);
-        textColumn.addChild(text);
+        boolean done = objective.isCompleted();
+        boolean batch = hasBatchSubmission(objective);
+        boolean customProgress = objective.progressTextOverride != null && !objective.progressTextOverride.isBlank();
+        boolean numeric = !done && !customProgress && !objective.hasPonderView()
+                && (batch || !objective.manualSubmitRequired) && !objective.isFailureCondition();
+        UIElement values = new UIElement();
+        values.layout(l -> l.width(0).flex(1).gapAll(3).flexDirection(FlexDirection.COLUMN));
+        UIElement line = new UIElement();
+        line.layout(l -> l.widthPercent(100).minHeight(12).flexDirection(FlexDirection.ROW)
+                .gapAll(5).alignItems(AlignItems.CENTER));
+        Label hint = wrappedLabel(objectiveTooltip(objective), objective.isFailureCondition()
+                ? theme.dangerText() : objective.isOptional() ? theme.mutedText() : theme.primaryText());
+        hint.layout(l -> l.width(0).flex(1).minHeight(11));
+        hint.textStyle(s -> s.fontSize(8.5f).textAlignVertical(Vertical.CENTER));
+        line.addChild(hint);
+        int current = Math.max(0, objective.currentAmount);
+        int required = Math.max(1, objective.requiredAmount);
+        if (numeric || customProgress || (objective.isFailureCondition() && !done)) {
+            Component quantity = customProgress ? Component.literal(objective.progressTextOverride)
+                    : Component.translatable(batch ? "viscript_quests.quest_book.submitted" : "viscript_quests.quest_book.progress_short",
+                            current, required);
+            Label amount = label(quantity, 8, batch ? theme.accentText() : theme.secondaryText());
+            amount.setId("quest_amount_" + objectiveIndex);
+            amount.setOverflowVisible(false);
+            amount.layout(l -> l.height(13).maxWidthPercent(48));
+            amount.textStyle(s -> s.adaptiveWidth(true).textAlignVertical(Vertical.CENTER).textWrap(TextWrap.HOVER_ROLL));
+            line.addChild(amount);
+        }
+        values.addChild(line);
+        if (numeric) {
+            UIElement meter = texturedPanel(new ColorRectTexture(0xFF484643));
+            meter.layout(l -> l.widthPercent(100).height(2.5f));
+            UIElement fill = texturedPanel(new ColorRectTexture(batch ? theme.accentText() : 0xFFDCA85C));
+            fill.layout(l -> l.widthPercent(Math.min(1f, (float) current / required) * 100).heightPercent(100));
+            meter.addChild(fill);
+            values.addChild(meter);
+        }
+        row.addChild(values);
 
-        UIElement meter = new UIElement();
-        meter.style(style -> style.backgroundTexture(new ColorRectTexture(0x664A5964)));
-        meter.layout(layout -> {
-            layout.widthPercent(100);
-            layout.height(3);
-        });
-        UIElement fill = new UIElement();
-        fill.style(style -> style.backgroundTexture(new ColorRectTexture(
-                objective.isCompleted() ? 0xFFE4BE68 : 0xFF8DC9DB)));
-        float progress = objective.requiredAmount <= 0 ? 0
-                : Math.clamp((float) objective.currentAmount / objective.requiredAmount, 0f, 1f);
-        fill.layout(layout -> {
-            layout.widthPercent(progress * 100f);
-            layout.heightPercent(100);
-        });
-        meter.addChild(fill);
-        textColumn.addChild(meter);
-        row.addChild(textColumn);
-
-        addObjectiveAction(row, quest, task, objectiveIndex, objective);
+        boolean action = objective.hasPonderView() || (task.status == TaskStatus.ACTIVE
+                && objective.manualSubmitRequired && objective.isActive());
+        if (action) {
+            addObjectiveAction(row, quest, task, objectiveIndex, objective);
+        } else {
+            boolean failed = done && objective.isFailureCondition();
+            Component state = done ? Component.translatable(failed ? "viscript_quests.quest_book.status.failed"
+                    : "viscript_quests.quest_book.status.completed")
+                    : numeric && required > 1 && current < required
+                        ? Component.translatable("viscript_quests.quest_book.remaining", required - current)
+                        : Component.translatable("viscript_quests.quest_book.status.active");
+            UIElement status = new UIElement();
+            status.layout(l -> l.minWidth(52).height(16).flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER)
+                    .justifyContent(AlignContent.CENTER).gapAll(3));
+            if (done && !failed) status.addChild(darkIcon("done", 9, QuestTheme.SUCCESS));
+            Label stateLabel = label(state, 8, failed ? theme.dangerText() : done ? QuestTheme.SUCCESS : theme.mutedText());
+            stateLabel.layout(l -> l.height(14));
+            stateLabel.textStyle(s -> s.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
+            status.addChild(stateLabel);
+            row.addChild(status);
+        }
         return row;
+    }
+
+    /** 复用书页顶部的留白。长标题优先占用题图宽度，描述和目标保持原位。 */
+    private void addIllustratedBookTitle(PlayerQuestState quest, TaskProgress task, IGuiTexture banner) {
+        var heading = place(new UIElement(), 3, 9, DETAIL_WIDTH - 6, 30);
+        heading.setId("quest_book_heading");
+        float titleSize = 12;
+        var title = headingLine(richText(taskTitle(task)), titleSize, 15, TEXT_DARK);
+        title.setId("quest_book_detail_title");
+        float naturalWidth = headingTextWidth(title, titleSize);
+        float textWidth = Math.clamp(naturalWidth + 2, 88, 138);
+        if (naturalWidth > textWidth - 2) {
+            title.textStyle(s -> s.fontSize(Math.max(FONT_NORMAL, titleSize * (textWidth - 2) / naturalWidth)));
+        }
+
+        var art = place(texturedPanel(banner), textWidth + 2, 0, DETAIL_WIDTH - 8 - textWidth, 30);
+        art.setId("quest_book_classic_banner");
+        art.setAllowHitTest(false);
+        boolean subtitle = task.subtitle != null && !task.subtitle.isBlank();
+        var parent = richText(quest.title == null || quest.title.isBlank() ? quest.questId : quest.title);
+        heading.addChildren(art, place(headingLine(parent, FONT_SMALL, 9, TEXT_MUTED), 0, subtitle ? -1 : 2, textWidth, 9),
+                place(title, 0, subtitle ? 7 : 12, textWidth, 15));
+        if (subtitle) {
+            heading.addChild(place(headingLine(richText(task.subtitle), FONT_SMALL, 8, TEXT_MUTED), 0, 22, textWidth, 8));
+        }
+        var rule = place(texturedPanel(new ColorRectTexture(0xFF986344)), 3, 39, DETAIL_WIDTH - 6, 1);
+        rule.setAllowHitTest(false);
+        detailPanel.addChildren(heading, rule);
     }
 
     private void addDetailTitle(Component titleText, Component subtitleText) {
@@ -1279,6 +1251,7 @@ public class QuestBookUI extends UIElement {
         detailPanel.addChild(decoration);
 
         Label title = place(centeredLabel(titleText, FONT_TITLE, TEXT_DARK), 25, 12, 139, 12);
+        title.setId("quest_book_detail_title");
         title.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL));
         detailPanel.addChild(title);
 
@@ -1377,12 +1350,12 @@ public class QuestBookUI extends UIElement {
     private UIElement createRewardSlot(RewardDisplay reward) {
         Component tooltip = reward == null ? Component.empty() : richText(reward.displayText());
         if (!theme.isClassicBook()) {
-            UIElement card = texturedPanel(theme.cardBackground());
-            card.layout(layout -> layout.height(24).paddingHorizontal(5).gapAll(4)
+            UIElement card = new UIElement();
+            card.layout(layout -> layout.height(24).gapAll(4)
                     .flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER));
             UIElement icon = createDisplayIcon(reward == null ? null : reward.icon, tooltip);
             icon.layout(layout -> layout.width(16).height(16));
-            Label title = label(tooltip, 7, theme.primaryText());
+            Label title = label(tooltip, 8, theme.primaryText());
             title.layout(layout -> layout.height(16));
             title.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
             card.addChildren(icon, title);
@@ -1434,7 +1407,8 @@ public class QuestBookUI extends UIElement {
         Component customText = richText(objective.submitButtonText);
         boolean custom = hasTooltipText(customText);
         Button button = objectiveButton(
-                custom ? customText : Component.translatable("viscript_quests.quest_book.submit_task_button"),
+                custom ? customText : Component.translatable(theme.isClassicBook()
+                        ? "viscript_quests.quest_book.submit_task_button" : "viscript_quests.quest_book.submit_short"),
                 custom ? customText : Component.translatable("viscript_quests.quest_book.submit_task_button.tooltip"));
         button.setId("quest_objective_submit_" + objectiveIndex);
         button.setOnClick(event -> submitObjective(quest, task, objectiveIndex, objective));
@@ -1454,6 +1428,12 @@ public class QuestBookUI extends UIElement {
     private Button objectiveButton(Component text, Component tooltip) {
         Button button = actionButton(text);
         button.layout(layout -> layout.maxWidth(82));
+        if (!theme.isClassicBook()) {
+            button.layout(l -> l.minWidth(52).height(19).paddingHorizontal(5));
+            button.buttonStyle(s -> s.baseTexture(new ColorRectTexture(theme.accentText()))
+                    .hoverTexture(new ColorRectTexture(0xFFFBD699)).pressedTexture(new ColorRectTexture(0xFFCCA15D)));
+            button.textStyle(s -> s.textColor(QuestTheme.BUTTON_INK));
+        }
         button.text.layout(layout -> layout.minWidth(0));
         button.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL));
         button.text.setOverflowVisible(false);
@@ -1470,8 +1450,8 @@ public class QuestBookUI extends UIElement {
                 .pressedTexture(theme.isClassicBook() ? BUTTON_HOLD : theme.buttonPressed()));
         button.textStyle(style -> style
                 .textColor(theme.isClassicBook() ? TEXT_DARK : theme.primaryText())
-                .fontSize(theme.isClassicBook() ? FONT_SMALL : 7)
-                .textShadow(!theme.isClassicBook())
+                .fontSize(theme.isClassicBook() ? FONT_SMALL : 8)
+                .textShadow(false)
                 .adaptiveWidth(true)
                 .textAlignHorizontal(Horizontal.CENTER)
                 .textAlignVertical(Vertical.CENTER)
@@ -1522,22 +1502,6 @@ public class QuestBookUI extends UIElement {
             layout.flexDirection(FlexDirection.ROW);
             layout.gapAll(gap);
         }));
-    }
-
-    /**
-     * 分类导航专用的横向滚动容器。
-     *
-     * <p>触摸板在纵向滑动时可能同时产生很小的横向增量。LDLib2 的横向滚动器只要检测到
-     * {@code deltaX != 0} 就会优先使用该增量，导致分类已经位于左边界时被横向噪声带回右侧。
-     * 这里选择绝对值更大的轴，保留真正的横向滑动，同时让纵向触摸板手势稳定地走纵向回退量。</p>
-     */
-    private static final class QuestCategoryScrollerView extends ScrollerView {
-        @Override
-        protected void onScrollWheel(UIEvent event) {
-            float delta = Math.abs(event.deltaX) > Math.abs(event.deltaY)
-                    ? event.deltaX : event.deltaY;
-            horizontalScroller.scrollByWheel(delta);
-        }
     }
 
     private List<QuestListEntry> getQuestListEntries() {

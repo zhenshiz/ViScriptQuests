@@ -31,6 +31,9 @@ public class QuestBookKeyEvents {
         if (!(event.getScreen() instanceof ModularUIScreen screen)
                 || !(screen.modularUI.ui.rootElement instanceof QuestBookUI book)) return;
 
+        var focused = screen.modularUI.getFocusedElement();
+        if (focused != null && focused.isTextInput()) return;
+
         var minecraft = Minecraft.getInstance();
         var key = InputConstants.getKey(event.getKeyCode(), event.getScanCode());
         if (minecraft.options.keyInventory.isActiveAndMatches(key)
